@@ -9,6 +9,7 @@ import 'package:sofascore_clone/data/services/football_api_service.dart';
 import 'package:sofascore_clone/domain/models/market_feed.dart';
 import 'package:sofascore_clone/domain/models/market_source.dart';
 import 'package:sofascore_clone/domain/services/rss_parser.dart';
+import 'package:sofascore_clone/main.dart';
 import 'package:sofascore_clone/domain/services/live_poller.dart';
 import 'package:sofascore_clone/ui/features/shell/view_models/app_view_model.dart';
 
@@ -271,6 +272,35 @@ void main() {
 
       vm.setMarketKindFilter(MarketMoveKind.rumor);
       expect(vm.filteredMarketFeed.single.clubNames, ['PSG']);
+    });
+
+    testWidgets('aba Mercado lista as notícias e abre os detalhes', (
+      tester,
+    ) async {
+      final vm = vmWith((request) async {
+        if (request.url.host == 'trivela.com.br') {
+          return http.Response.bytes(utf8.encode(sampleRss), 200);
+        }
+        return json({
+          'articles': [article('1', 'Proposta do Flamengo por meia')],
+        });
+      });
+      await tester.runAsync(vm.refreshMarket);
+      await tester.pumpWidget(
+        XandaoScoreApp(viewModel: vm, autoSyncOnStart: false),
+      );
+      await tester.tap(find.text('Mercado'));
+      await tester.pumpAndSettle();
+
+      const headline = 'Grêmio anuncia contratação de Melk & renova com zagueiro';
+      expect(find.text('Trivela 2'), findsOneWidget);
+      expect(find.text('ESPN 1'), findsOneWidget);
+      expect(find.text(headline), findsOneWidget);
+
+      await tester.tap(find.text(headline));
+      await tester.pumpAndSettle();
+      expect(find.text('Abrir em Trivela'), findsOneWidget);
+      expect(find.text('Copiar link'), findsOneWidget);
     });
 
     test('feed que não mudou (304) mantém as notícias', () async {
