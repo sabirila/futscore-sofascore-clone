@@ -3,6 +3,7 @@ import 'package:sofascore_clone/data/repositories/football_repository.dart';
 import 'package:sofascore_clone/data/services/football_api_service.dart';
 import 'package:sofascore_clone/domain/models/football_models.dart';
 import 'package:sofascore_clone/domain/models/market_feed.dart';
+import 'package:sofascore_clone/domain/models/market_source.dart';
 import 'package:sofascore_clone/domain/services/live_poller.dart';
 
 enum MarketSortMode { valueDesc, growthDesc, dropDesc, ratingDesc }
@@ -70,9 +71,65 @@ class AppViewModel extends ChangeNotifier {
   MarketMoveKind? get marketKindFilter => _marketKindFilter;
 
   List<MarketFeedItem> get marketFeed => _repository.getMarketFeed();
-  List<MarketFeedItem> get filteredMarketFeed => _marketKindFilter == null
-      ? marketFeed
-      : marketFeed.where((i) => i.kind == _marketKindFilter).toList();
+
+  String? _marketSourceFilter;
+  String? get marketSourceFilter => _marketSourceFilter;
+
+  String _marketNewsQuery = '';
+  String get marketNewsQuery => _marketNewsQuery;
+
+  bool _forceMarketRefresh = false;
+
+  /// Notícias após busca e filtro de fonte, antes do filtro de situação.
+  List<MarketFeedItem> get _searchedMarketFeed {
+    final words = foldText(_marketNewsQuery)
+        .split(' ')
+        .where((word) => word.isNotEmpty)
+        .toList();
+    return marketFeed.where((item) {
+      if (_marketSourceFilter != null && item.sourceId != _marketSourceFilter) {
+        return false;
+      }
+      if (words.isEmpty) return true;
+      final text = item.searchText;
+      return words.every(text.contains);
+    }).toList();
+  }
+
+  List<MarketFeedItem> get filteredMarketFeed {
+    final items = _searchedMarketFeed;
+    return _marketKindFilter == null
+        ? items
+        : items.where((i) => i.kind == _marketKindFilter).toList();
+  }
+
+  /// Quantas notícias de cada situação há na busca atual.
+  Map<MarketMoveKind, int> get marketKindCounts {
+    final counts = <MarketMoveKind, int>{};
+    for (final item in _searchedMarketFeed) {
+      counts[item.kind] = (counts[item.kind] ?? 0) + 1;
+    }
+    return counts;
+  }
+
+  int marketSourceCount(String sourceId) =>
+      marketFeed.where((item) => item.sourceId == sourceId).length;
+
+  MarketSourceStatus? marketSourceStatus(String sourceId) =>
+      _repository.getMarketSourceStatus(sourceId);
+
+  /// Clubes mais citados nas notícias carregadas.
+  List<String> get trendingMarketClubs {
+    final counts = <String, int>{};
+    for (final item in marketFeed) {
+      for (final club in item.clubNames) {
+        counts[club] = (counts[club] ?? 0) + 1;
+      }
+    }
+    final clubs = counts.keys.toList()
+      ..sort((a, b) => counts[b]!.compareTo(counts[a]!));
+    return clubs.take(10).toList();
+  }
 
   bool _syncRequested = false;
   bool _syncWithStandings = false;
@@ -310,7 +367,9 @@ class AppViewModel extends ChangeNotifier {
     _notify();
     try {
       final isFirstLoad = marketFeed.isEmpty;
-      final added = await _repository.refreshMarketFeed();
+      final force = _forceMarketRefresh;
+      _forceMarketRefresh = false;
+      final added = await _repository.refreshMarketFeed(force: force);
       if (!isFirstLoad && _selectedTabIndex != 1) _unseenMarketCount += added;
       _marketUpdatedAt = DateTime.now();
       _marketFailed = false;
@@ -326,7 +385,18 @@ class AppViewModel extends ChangeNotifier {
 
   Future<void> refreshMarket() async {
     if (_apiProviderMode == ApiProviderMode.offlineOnly) return;
+    _forceMarketRefresh = true;
     await _marketPoller.runNow();
+  }
+
+  void setMarketSourceFilter(String? sourceId) {
+    _marketSourceFilter = sourceId;
+    notifyListeners();
+  }
+
+  void setMarketNewsQuery(String query) {
+    _marketNewsQuery = query.trim();
+    notifyListeners();
   }
 
   void setMarketKindFilter(MarketMoveKind? kind) {

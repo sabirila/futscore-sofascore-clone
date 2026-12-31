@@ -3,8 +3,8 @@ import 'package:sofascore_clone/domain/models/football_models.dart';
 import 'package:sofascore_clone/ui/core/theme/sofa_theme.dart';
 import 'package:sofascore_clone/ui/core/widgets/sofa_widgets.dart';
 import 'package:sofascore_clone/ui/features/shell/view_models/app_view_model.dart';
-import 'package:sofascore_clone/ui/features/transfers/widgets/live_market_panel.dart';
 
+/// Negócios da base local e simulador. Nada aqui vem da internet.
 class TransfersView extends StatelessWidget {
   const TransfersView({
     super.key,
@@ -22,9 +22,7 @@ class TransfersView extends StatelessWidget {
       builder: (context, _) {
         final transfers = viewModel.filteredTransfers;
 
-        return RefreshIndicator(
-          onRefresh: viewModel.refreshMarket,
-          child: CustomScrollView(
+        return CustomScrollView(
             slivers: [
               // Transfer window hero stats
             SliverToBoxAdapter(
@@ -32,30 +30,6 @@ class TransfersView extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
                 child: Column(
                   children: [
-                    LiveMarketPanel(viewModel: viewModel),
-                    const SizedBox(height: 14),
-                    const Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        'NEGÓCIOS DE DEMONSTRAÇÃO',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w900,
-                          color: SofaColors.textSecondary,
-                        ),
-                      ),
-                    ),
-                    const Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        'Base local e simulações suas. Não são atualizados.',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: SofaColors.textSecondary,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
                     Container(
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
@@ -222,7 +196,6 @@ class TransfersView extends StatelessWidget {
                 ),
               ),
             ],
-          ),
         );
       },
     );

@@ -1,3 +1,6 @@
+import 'package:sofascore_clone/domain/models/market_source.dart';
+import 'package:sofascore_clone/domain/services/rss_parser.dart';
+
 /// Situação de uma movimentação do mercado, deduzida do texto da manchete.
 enum MarketMoveKind { done, negotiating, rumor, renewal, loan, other }
 
@@ -12,7 +15,7 @@ extension MarketMoveKindX on MarketMoveKind {
   };
 }
 
-/// Notícia real do mercado da bola, publicada pela ESPN.
+/// Notícia real do mercado da bola, vinda de uma das [MarketSource].
 class MarketFeedItem {
   const MarketFeedItem({
     required this.id,
@@ -20,12 +23,14 @@ class MarketFeedItem {
     required this.description,
     required this.kind,
     required this.clubNames,
+    this.sourceId = 'espn',
     this.publishedAt,
     this.amountLabel,
     this.linkUrl,
   });
 
   final String id;
+  final String sourceId;
   final String headline;
   final String description;
   final MarketMoveKind kind;
@@ -47,7 +52,8 @@ class MarketFeedItem {
   // Textos financeiros ou de seleção que usam as mesmas palavras.
   static final RegExp _notMarket = RegExp(
     r'janela fifa|t[ée]cnico|treinador|patroc[íi]n|or[çc]amento|'
-    r'justi[çc]a|calote|d[íi]vida',
+    r'justi[çc]a|calote|d[íi]vida|\bnba\b|\bnfl\b|\bufc\b|v[ôo]lei|basquete|'
+    r'f[óo]rmula 1|t[êe]nis',
     caseSensitive: false,
   );
 
@@ -80,6 +86,46 @@ class MarketFeedItem {
     r'(milh(?:ões|ão|oes|ao)|mil|mi|bilh(?:ões|ão|oes|ao)|bi|M)(?![a-zà-ú])',
     caseSensitive: false,
   );
+
+  static final RegExp _marketCategory = RegExp(
+    r'mercado da bola|transfer[êe]ncia|contrata[çc]',
+    caseSensitive: false,
+  );
+
+  // Nomes ambíguos (Vitória, Sport, Inter) ficam de fora de propósito.
+  static const _knownClubs = [
+    'Flamengo', 'Palmeiras', 'Corinthians', 'São Paulo', 'Santos', 'Grêmio',
+    'Internacional', 'Atlético-MG', 'Cruzeiro', 'Botafogo', 'Fluminense',
+    'Vasco', 'Bahia', 'Fortaleza', 'Ceará', 'Athletico', 'Coritiba',
+    'Bragantino', 'Mirassol', 'Juventude', 'Chapecoense', 'Remo', 'Goiás',
+    'Real Madrid', 'Barcelona', 'Atlético de Madrid', 'Manchester City',
+    'Manchester United', 'Liverpool', 'Arsenal', 'Chelsea', 'Tottenham',
+    'Newcastle', 'Aston Villa', 'PSG', 'Bayern', 'Borussia Dortmund',
+    'Juventus', 'Milan', 'Inter de Milão', 'Napoli', 'Roma', 'Benfica',
+    'Ajax', 'Al-Hilal', 'Al-Nassr', 'Inter Miami',
+    'River Plate', 'Boca Juniors',
+  ];
+
+  static final Map<String, RegExp> _clubPatterns = {
+    for (final club in _knownClubs)
+      club: RegExp(
+        '(?<![A-Za-zÀ-ÿ])${RegExp.escape(club)}(?![A-Za-zÀ-ÿ])',
+      ),
+  };
+
+  /// Clubes conhecidos citados no texto, na ordem em que aparecem.
+  static List<String> findClubs(String text) {
+    final found = <(int, String)>[];
+    for (final entry in _clubPatterns.entries) {
+      final index = text.indexOf(entry.value);
+      if (index >= 0) found.add((index, entry.key));
+    }
+    found.sort((a, b) => a.$1.compareTo(b.$1));
+    return [for (final club in found) club.$2];
+  }
+
+  static bool isMarketHeadline(String headline) =>
+      _market.hasMatch(headline) && !_notMarket.hasMatch(headline);
 
   static MarketMoveKind classify(String headline) {
     // Negativas ("clube nega acerto") nunca contam como negócio em curso.
@@ -114,12 +160,9 @@ class MarketFeedItem {
 
     // A seção oficial da ESPN vale mais do que as palavras da manchete.
     final inMarketSection = href.contains('/mercado-da-bola/');
-    if (!inMarketSection &&
-        (!_market.hasMatch(headline) || _notMarket.hasMatch(headline))) {
-      return null;
-    }
+    if (!inMarketSection && !isMarketHeadline(headline)) return null;
 
-    final clubs = <String>{};
+    final clubs = <String>{...findClubs(headline)};
     final categories = raw['categories'];
     if (categories is List) {
       for (final category in categories) {
@@ -142,6 +185,34 @@ class MarketFeedItem {
     );
   }
 
+  /// Converte um item de RSS; devolve `null` se não for sobre mercado.
+  static MarketFeedItem? fromRss(RssItem item, MarketSource source) {
+    final headline = item.title;
+    if (headline.isEmpty) return null;
+    final isMarket = source.allItemsAreMarket ||
+        item.categories.any(_marketCategory.hasMatch) ||
+        isMarketHeadline(headline);
+    if (!isMarket) return null;
+
+    final uri = Uri.tryParse(item.link);
+    final isHttps = uri != null && uri.scheme == 'https' && uri.host.isNotEmpty;
+    return MarketFeedItem(
+      id: '${source.id}:${isHttps ? item.link : headline}',
+      sourceId: source.id,
+      headline: headline,
+      description: item.summary,
+      kind: classify(headline),
+      clubNames: List.unmodifiable(findClubs(headline)),
+      publishedAt: item.date,
+      amountLabel: extractAmount(headline) ?? extractAmount(item.summary),
+      linkUrl: isHttps ? item.link : null,
+    );
+  }
+
+  /// Texto usado na busca, sem acentos e em minúsculas.
+  String get searchText =>
+      foldText('$headline $description ${clubNames.join(' ')}');
+
   static String _text(Object? value) => value == null ? '' : '$value'.trim();
 
   /// Junta as notícias novas às atuais, sem repetir, da mais recente para a
@@ -149,7 +220,7 @@ class MarketFeedItem {
   static List<MarketFeedItem> merge(
     List<MarketFeedItem> current,
     List<MarketFeedItem> incoming, {
-    int limit = 80,
+    int limit = 200,
   }) {
     final byId = {for (final item in current) item.id: item};
     for (final item in incoming) {
@@ -173,4 +244,29 @@ String relativeTimePtBr(DateTime? time, DateTime now) {
   if (diff.inMinutes < 60) return 'há ${diff.inMinutes} min';
   if (diff.inHours < 24) return 'há ${diff.inHours} h';
   return 'há ${diff.inDays} d';
+}
+
+const _accented = 'áàâãäéèêëíìîïóòôõöúùûüçñ';
+const _plain = 'aaaaaeeeeiiiiooooouuuucn';
+
+/// Minúsculas e sem acentos, para comparar textos de busca.
+String foldText(String text) {
+  final buffer = StringBuffer();
+  for (final char in text.toLowerCase().split('')) {
+    final index = _accented.indexOf(char);
+    buffer.write(index < 0 ? char : _plain[index]);
+  }
+  return buffer.toString();
+}
+
+/// "Hoje", "Ontem", "Esta semana" ou "Mais antigas".
+String dayGroupPtBr(DateTime? time, DateTime now) {
+  if (time == null) return 'Mais antigas';
+  final local = time.toLocal();
+  final days = DateTime.utc(now.year, now.month, now.day)
+      .difference(DateTime.utc(local.year, local.month, local.day))
+      .inDays;
+  if (days <= 0) return 'Hoje';
+  if (days == 1) return 'Ontem';
+  return days < 7 ? 'Esta semana' : 'Mais antigas';
 }

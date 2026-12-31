@@ -7,6 +7,8 @@ import 'package:http/testing.dart';
 import 'package:sofascore_clone/data/repositories/football_repository.dart';
 import 'package:sofascore_clone/data/services/football_api_service.dart';
 import 'package:sofascore_clone/domain/models/market_feed.dart';
+import 'package:sofascore_clone/domain/models/market_source.dart';
+import 'package:sofascore_clone/domain/services/rss_parser.dart';
 import 'package:sofascore_clone/domain/services/live_poller.dart';
 import 'package:sofascore_clone/ui/features/shell/view_models/app_view_model.dart';
 
@@ -39,7 +41,92 @@ AppViewModel vmWith(MockClientHandler handler) => AppViewModel(
   ),
 );
 
+// Mesmo formato dos feeds reais: título com e sem CDATA, datas RFC 822.
+const sampleRss = '''<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>Feed</title>
+<item>
+  <title>Grêmio anuncia contratação de Melk &amp; renova com zagueiro</title>
+  <link>https://exemplo.com/gremio-melk/</link>
+  <pubDate>Thu, 31 Dec 2026 14:19:45 +0000</pubDate>
+  <category><![CDATA[Mercado da bola]]></category>
+  <description><![CDATA[<p>Atacante chega por <b>R\$ 12 milhões</b>.</p>]]></description>
+  <content:encoded><![CDATA[<title>falso</title> texto completo]]></content:encoded>
+</item>
+<item>
+  <guid>https://exemplo.com/psg/</guid>
+  <link>https://exemplo.com/psg/</link>
+  <pubDate>Thu, 31 Dec 2026 11:00:00 -0300</pubDate>
+  <title><![CDATA[PSG busca reforço ofensivo na janela de inverno]]></title>
+  <category><![CDATA[Futebol francês]]></category>
+</item>
+<item>
+  <title>Time vence clássico por 2 a 0</title>
+  <link>https://exemplo.com/classico/</link>
+  <pubDate>Wed, 30 Dec 2026 22:00:00 GMT</pubDate>
+  <category>Futebol</category>
+</item>
+</channel></rss>''';
+
 void main() {
+  group('RSS', () {
+    test('lê título, link, data, categorias e resumo sem HTML', () {
+      final items = parseRss(sampleRss)!;
+      expect(items.length, 3);
+      expect(
+        items[0].title,
+        'Grêmio anuncia contratação de Melk & renova com zagueiro',
+      );
+      expect(items[0].link, 'https://exemplo.com/gremio-melk/');
+      expect(items[0].date, DateTime.utc(2026, 12, 31, 14, 19, 45));
+      expect(items[0].categories, ['Mercado da bola']);
+      expect(items[0].summary, 'Atacante chega por R\$ 12 milhões .');
+      expect(items[1].title, 'PSG busca reforço ofensivo na janela de inverno');
+      // 11h em -03:00 equivale a 14h UTC.
+      expect(items[1].date, DateTime.utc(2026, 12, 31, 14));
+      expect(items[2].date, DateTime.utc(2026, 12, 30, 22));
+    });
+
+    test('recusa o que não é feed e respeita latin1', () {
+      expect(parseRss('{"articles": []}'), isNull);
+      expect(parseRss('<html><body>erro</body></html>'), isNull);
+      final latin = [
+        ...'<?xml version="1.0" encoding="ISO-8859-1"?><rss><channel><item>'
+            '<title>Contrata'.codeUnits,
+        0xE7, 0xE3, // "çã" em latin1
+        ...'o</title></item></channel></rss>'.codeUnits,
+      ];
+      expect(parseRss(decodeFeedBytes(latin))!.single.title, 'Contratação');
+    });
+
+    test('filtra só notícias de mercado e identifica clube e valor', () {
+      final items = parseRss(sampleRss)!;
+      final news = [
+        for (final item in items)
+          ?MarketFeedItem.fromRss(item, MarketSource.trivela),
+      ];
+      expect(news.length, 2);
+      expect(news[0].sourceId, 'trivela');
+      expect(news[0].id, 'trivela:https://exemplo.com/gremio-melk/');
+      expect(news[0].clubNames, ['Grêmio']);
+      expect(news[0].amountLabel, 'R\$ 12 milhões');
+      expect(news[0].kind, MarketMoveKind.renewal);
+      expect(news[1].clubNames, ['PSG']);
+      // Em seção só de mercado, tudo entra.
+      expect(
+        items.map((i) => MarketFeedItem.fromRss(i, MarketSource.gazeta)).nonNulls,
+        hasLength(3),
+      );
+    });
+
+    test('nomes de clube não casam dentro de outras palavras', () {
+      expect(MarketFeedItem.findClubs('Romarinho chega ao Ceará'), ['Ceará']);
+      expect(
+        MarketFeedItem.findClubs('São Paulo vende ao Real Madrid'),
+        ['São Paulo', 'Real Madrid'],
+      );
+    });
+  });
+
   group('MarketFeedItem', () {
     test('lê artigo real da ESPN: valor, clubes e situação', () {
       final item = MarketFeedItem.fromEspnArticle(
@@ -152,6 +239,63 @@ void main() {
   });
 
   group('AppViewModel em tempo real', () {
+    test('junta várias fontes; busca e filtros funcionam', () async {
+      final vm = vmWith((request) async {
+        if (request.url.host == 'site.api.espn.com') {
+          return json({
+            'articles': [article('1', 'Proposta do Flamengo por meia')],
+          });
+        }
+        if (request.url.host == 'trivela.com.br') {
+          return http.Response.bytes(utf8.encode(sampleRss), 200);
+        }
+        return http.Response('fora do ar', 503);
+      });
+      await vm.refreshMarket();
+
+      expect(vm.marketFailed, isFalse);
+      expect(vm.marketFeed.length, 3);
+      expect(vm.marketSourceCount('trivela'), 2);
+      expect(vm.marketSourceStatus('espn')!.failed, isFalse);
+      expect(vm.marketSourceStatus('ge')!.failed, isTrue);
+      expect(vm.trendingMarketClubs, containsAll(['Flamengo', 'Grêmio', 'PSG']));
+
+      vm.setMarketNewsQuery('gremio CONTRATACAO');
+      expect(vm.filteredMarketFeed.single.clubNames, ['Grêmio']);
+      vm.setMarketNewsQuery('');
+
+      vm.setMarketSourceFilter('espn');
+      expect(vm.filteredMarketFeed.single.id, '1');
+      expect(vm.marketKindCounts, {MarketMoveKind.negotiating: 1});
+      vm.setMarketSourceFilter(null);
+
+      vm.setMarketKindFilter(MarketMoveKind.rumor);
+      expect(vm.filteredMarketFeed.single.clubNames, ['PSG']);
+    });
+
+    test('feed que não mudou (304) mantém as notícias', () async {
+      var calls = 0;
+      final vm = vmWith((request) async {
+        if (request.url.host != 'trivela.com.br') {
+          return http.Response('', 503);
+        }
+        calls++;
+        if (request.headers['If-None-Match'] == '"v1"') {
+          return http.Response('', 304);
+        }
+        return http.Response.bytes(
+          utf8.encode(sampleRss),
+          200,
+          headers: {'etag': '"v1"'},
+        );
+      });
+      await vm.refreshMarket();
+      await vm.refreshMarket();
+      expect(calls, 2);
+      expect(vm.marketFeed.length, 2);
+      expect(vm.marketSourceStatus('trivela')!.failed, isFalse);
+    });
+
     test('conta só as novidades e zera ao abrir o Mercado', () async {
       var articles = [article('1', 'Proposta A')];
       final vm = vmWith((_) async => json({'articles': articles}));

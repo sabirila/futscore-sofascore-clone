@@ -26,7 +26,20 @@ void main() {
     // Aba 2: Transferências (Mercado)
     await tester.tap(find.text('Mercado'));
     await tester.pumpAndSettle();
+    expect(find.text('MERCADO DA BOLA'), findsOneWidget);
+    expect(find.text('Todas as fontes'), findsOneWidget);
+    expect(find.text('ge.globo 0'), findsOneWidget);
+
+    // O simulador (base de demonstração) abre em tela própria.
+    await tester.ensureVisible(find.text('Simulador de transferências'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Simulador de transferências'));
+    await tester.pumpAndSettle();
     expect(find.text('CENTRAL DE TRANSFERÊNCIAS'), findsOneWidget);
+    Navigator.of(
+      tester.element(find.text('CENTRAL DE TRANSFERÊNCIAS')),
+    ).pop();
+    await tester.pumpAndSettle();
 
     // Aba 3: Valor de Mercado (Valores)
     await tester.tap(find.text('Valores'));

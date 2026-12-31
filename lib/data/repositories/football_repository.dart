@@ -2,6 +2,7 @@ import 'package:sofascore_clone/data/services/football_api_service.dart';
 import 'package:sofascore_clone/data/services/mock_football_data.dart';
 import 'package:sofascore_clone/domain/models/football_models.dart';
 import 'package:sofascore_clone/domain/models/market_feed.dart';
+import 'package:sofascore_clone/domain/models/market_source.dart';
 import 'package:material_ui/material_ui.dart' show Color;
 
 class FootballRepository {
@@ -34,6 +35,7 @@ class FootballRepository {
     for (final m in MockFootballData.matches) m.id: m,
   };
   List<MarketFeedItem> _marketFeed = const [];
+  final Map<String, MarketSourceStatus> _marketSourceStatus = {};
   bool _hasRemoteMatches = false;
   DateTime? _loadedDate;
 
@@ -95,8 +97,40 @@ class FootballRepository {
   List<MarketFeedItem> getMarketFeed() => List.unmodifiable(_marketFeed);
 
   /// Busca as notícias do mercado e devolve quantas são novas.
-  Future<int> refreshMarketFeed() async =>
-      _mergeMarketFeed(await _apiService.fetchMarketFeed());
+  ///
+  /// Cada fonte é independente: uma fora do ar não esconde as outras. Só
+  /// lança erro quando nenhuma responde. Sem [force], respeita o intervalo
+  /// mínimo de cada fonte.
+  Future<int> refreshMarketFeed({bool force = false}) async {
+    final now = DateTime.now();
+    final due = MarketSource.all.where((source) {
+      final last = _marketSourceStatus[source.id]?.checkedAt;
+      return force || last == null || now.difference(last) >= source.minInterval;
+    });
+    var added = 0;
+    await Future.wait(
+      due.map((source) async {
+        var failed = false;
+        try {
+          added += _mergeMarketFeed(await _apiService.fetchMarketSource(source));
+        } catch (_) {
+          failed = true;
+        }
+        _marketSourceStatus[source.id] = MarketSourceStatus(
+          failed: failed,
+          checkedAt: DateTime.now(),
+        );
+      }),
+    );
+    final allFailed = MarketSource.all.every(
+      (source) => _marketSourceStatus[source.id]?.failed ?? false,
+    );
+    if (allFailed) throw Exception('Notícias do mercado indisponíveis');
+    return added;
+  }
+
+  MarketSourceStatus? getMarketSourceStatus(String sourceId) =>
+      _marketSourceStatus[sourceId];
 
   int _mergeMarketFeed(List<MarketFeedItem> incoming) {
     final known = {for (final item in _marketFeed) item.id};

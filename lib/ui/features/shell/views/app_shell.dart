@@ -8,6 +8,7 @@ import 'package:sofascore_clone/ui/features/matches/views/match_detail_view.dart
 import 'package:sofascore_clone/ui/features/matches/views/matches_view.dart';
 import 'package:sofascore_clone/ui/features/players/views/player_detail_view.dart';
 import 'package:sofascore_clone/ui/features/shell/view_models/app_view_model.dart';
+import 'package:sofascore_clone/ui/features/transfers/views/market_news_view.dart';
 import 'package:sofascore_clone/ui/features/transfers/views/transfers_view.dart';
 
 class AppShell extends StatefulWidget {
@@ -402,9 +403,21 @@ class _AppShellState extends State<AppShell> {
                 viewModel: viewModel,
                 onMatchTap: (m) => _openMatch(context, m),
               ),
-              TransfersView(
+              MarketNewsView(
                 viewModel: viewModel,
-                onPlayerTap: (p) => _openPlayer(context, p),
+                onOpenSimulator: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (pageContext) => Scaffold(
+                      appBar: AppBar(
+                        title: const Text('Simulador (demonstração)'),
+                      ),
+                      body: TransfersView(
+                        viewModel: viewModel,
+                        onPlayerTap: (p) => _openPlayer(pageContext, p),
+                      ),
+                    ),
+                  ),
+                ),
               ),
               MarketValueView(
                 viewModel: viewModel,
