@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:sofascore_clone/data/services/media_lookup.dart';
 import 'package:sofascore_clone/domain/models/football_models.dart';
 import 'package:sofascore_clone/ui/core/theme/sofa_theme.dart';
 
@@ -18,7 +19,7 @@ class ClubBadge extends StatelessWidget {
     final textColor =
         brightness == Brightness.dark ? Colors.white : const Color(0xFF0F172A);
 
-    return SizedBox(
+    final painted = SizedBox(
       width: size,
       height: size,
       child: CustomPaint(
@@ -41,6 +42,24 @@ class ClubBadge extends StatelessWidget {
           ),
         ),
       ),
+    );
+
+    // Escudo oficial quando disponível; o desenhado fica como reserva.
+    return ListenableBuilder(
+      listenable: MediaLookup.instance,
+      builder: (context, _) {
+        final url = club.logoUrl ?? MediaLookup.instance.clubLogo(club.name);
+        if (url == null) return painted;
+        return Image.network(
+          url,
+          width: size,
+          height: size,
+          fit: BoxFit.contain,
+          cacheWidth: (size * 3).round(),
+          errorBuilder: (_, _, _) => painted,
+          frameBuilder: (_, child, frame, _) => frame == null ? painted : child,
+        );
+      },
     );
   }
 }
@@ -260,18 +279,44 @@ class PlayerAvatar extends StatelessWidget {
               width: 1.5,
             ),
           ),
-          child: Center(
-            child: Text(
-              initials,
-              style: TextStyle(
-                color: ThemeData.estimateBrightnessForColor(club.primaryColor) ==
-                        Brightness.dark
-                    ? Colors.white
-                    : const Color(0xFF0F172A),
-                fontSize: size * 0.34,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
+          clipBehavior: Clip.antiAlias,
+          child: ListenableBuilder(
+            listenable: MediaLookup.instance,
+            builder: (context, _) {
+              final fallback = Center(
+                child: Text(
+                  initials,
+                  style: TextStyle(
+                    color:
+                        ThemeData.estimateBrightnessForColor(
+                              club.primaryColor,
+                            ) ==
+                            Brightness.dark
+                        ? Colors.white
+                        : const Color(0xFF0F172A),
+                    fontSize: size * 0.34,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              );
+              final url = MediaLookup.instance.playerPhoto(
+                playerId: player.id,
+                name: player.name,
+                team: club.name,
+              );
+              if (url == null) return fallback;
+              // Foto do cadastro do TheSportsDB; iniciais como reserva.
+              return Image.network(
+                '$url/small',
+                width: size,
+                height: size,
+                fit: BoxFit.cover,
+                alignment: Alignment.topCenter,
+                errorBuilder: (_, _, _) => fallback,
+                frameBuilder: (_, child, frame, _) =>
+                    frame == null ? fallback : child,
+              );
+            },
           ),
         ),
         Positioned(

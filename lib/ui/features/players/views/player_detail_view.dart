@@ -177,6 +177,17 @@ class PlayerDetailView extends StatelessWidget {
                           ? SofaColors.liveGreen
                           : SofaColors.ratingLow,
                     ),
+                    const SizedBox(height: 8),
+                    Text(
+                      player.hasVerifiedValue
+                          ? 'Valor atual conferido em fonte pública. '
+                                'O histórico do gráfico é ilustrativo.'
+                          : 'Valor e histórico de demonstração, não conferidos.',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: SofaColors.textSecondary,
+                      ),
+                    ),
                   ],
                 ),
               ),

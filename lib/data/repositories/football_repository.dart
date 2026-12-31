@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:sofascore_clone/data/services/football_api_service.dart';
+import 'package:sofascore_clone/data/services/media_lookup.dart';
 import 'package:sofascore_clone/data/services/mock_football_data.dart';
 import 'package:sofascore_clone/domain/models/football_models.dart';
 import 'package:sofascore_clone/domain/models/market_feed.dart';
@@ -92,6 +95,60 @@ class FootballRepository {
       if (m != null) result.add(m);
     }
     return result;
+  }
+
+  DateTime? _valuesUpdatedAt;
+  String? _valuesSource;
+
+  /// Data da base de valores conferidos em uso.
+  DateTime? get valuesUpdatedAt => _valuesUpdatedAt;
+  String? get valuesSource => _valuesSource;
+
+  Future<void> refreshMarketValues() async =>
+      applyMarketValues(await _apiService.fetchMarketValuesJson());
+
+  /// Aplica a base `data/valores.json`. Devolve quantos jogadores ficaram
+  /// com valor conferido. Bases mais antigas que a atual são ignoradas.
+  int applyMarketValues(String jsonText) {
+    final decoded = jsonDecode(jsonText);
+    if (decoded is! Map) throw const FormatException('Base de valores inválida');
+    final updatedAt = DateTime.tryParse('${decoded['atualizadoEm']}');
+    final players = decoded['jogadores'];
+    if (updatedAt == null || players is! List) {
+      throw const FormatException('Base de valores inválida');
+    }
+    final current = _valuesUpdatedAt;
+    if (current != null && updatedAt.isBefore(current)) return 0;
+
+    var verified = 0;
+    for (final raw in players) {
+      if (raw is! Map) continue;
+      final id = '${raw['id']}';
+      final player = _players[id];
+      if (player == null) continue;
+      final query = raw['busca'];
+      if (query is String && query.isNotEmpty) {
+        MediaLookup.instance.setPlayerQuery(id, query);
+      }
+      final value = raw['valor'];
+      final checkedAt = DateTime.tryParse('${raw['conferidoEm']}');
+      if (value is! num || value <= 0 || checkedAt == null) continue;
+      final previous = raw['anterior'];
+      final reference = raw['referencia'];
+      _players[id] = player.withVerifiedValue(
+        valueMillions: value.toDouble(),
+        checkedAt: checkedAt,
+        previousValueMillions: previous is num ? previous.toDouble() : null,
+        referenceUrl: reference is String && reference.startsWith('https://')
+            ? reference
+            : null,
+      );
+      verified++;
+    }
+    _valuesUpdatedAt = updatedAt;
+    final source = decoded['fonte'];
+    _valuesSource = source is String ? source : null;
+    return verified;
   }
 
   List<MarketFeedItem> getMarketFeed() => List.unmodifiable(_marketFeed);
@@ -192,6 +249,7 @@ class FootballRepository {
 
     for (final club in payload.clubs) {
       _clubs[club.id] = club;
+      MediaLookup.instance.registerClubLogo(club.name, club.logoUrl);
     }
 
     _hasRemoteMatches = true;
