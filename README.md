@@ -4,7 +4,7 @@ Aplicativo Android desenvolvido em **Flutter (Dart)** inspirado no **SofaScore**
 
 ## Funcionalidades
 
-- **Mercado em tempo real:** notícias da ESPN Brasil a cada 60 s, com clubes, valor citado, filtros e selo de novidades. Pausa em segundo plano.
+- **Mercado em tempo real:** notícias de transferências da ESPN, ge.globo, Gazeta Esportiva e Trivela, com busca, filtros por fonte e situação e link para a matéria. Pausa em segundo plano.
 - **Jogos ao Vivo (estilo SofaScore):** filtro `AO VIVO`, seletor de dias (*Ontem / Hoje / Amanhã*), busca por time/competição e avanço de relógio ao vivo.
 - **Detalhes da Partida:** gráfico de **Attack Momentum**, estatísticas comparativas (`xG`, posse, finalizações, escanteios), linha do tempo de eventos, **campo tático com escalações e notas SofaScore clicáveis** e H2H de valor dos elencos.
 - **Central de Transferências:** resumo da janela em €, filtros (*Confirmada*, *Rumor*, *Empréstimo*, *Livre*), termômetro de probabilidade (%) para rumores, alerta de taxa vs. valor de mercado e simulador de transferências (base de demonstração).

@@ -23,16 +23,32 @@
 - O CI tinha permissão de escrita sem precisar; agora tem só leitura e também roda em pull requests.
 
 ## Mercado em tempo real
-- Notícias da ESPN Brasil a cada 60 s, com clubes citados, valor citado e situação.
-- Placar a cada 30 s com jogo ao vivo, ou a cada 5 min sem jogo. Na API-Football, a cada 15 min, pelo limite de 100 consultas por dia.
-- Detalhes da partida aberta a cada 30 s, se estiver ao vivo.
+A aba Mercado mostra só notícias reais de transferências, de quatro fontes:
+
+| Fonte | Como é lida | Frequência |
+|---|---|---|
+| ESPN Brasil | API pública de notícias | 60 s |
+| ge.globo | RSS de futebol (`pox.globo.com/rss/ge/futebol/`) | 5 min |
+| Gazeta Esportiva | RSS da seção Mercado da bola | 5 min |
+| Trivela | RSS geral, filtrado por categoria e palavras | 5 min |
+
+- Busca por jogador, clube ou assunto, sem diferenciar acentos.
+- Filtros por fonte e por situação, com contagem. Clubes mais citados em "Em alta".
+- Notícias agrupadas por dia. Ao tocar, abre a matéria no site de origem.
+- Cada fonte é independente: se uma cair, aparece um aviso no filtro dela e as outras continuam.
+- O app guarda só manchete, resumo curto e link. O texto da matéria fica no site.
 - Pausa em segundo plano. Em caso de falha, a espera dobra a cada tentativa, até 10 min.
-- Selo de novidades na aba Mercado, filtros, pausar/retomar e atualização manual.
+- O simulador e os negócios da base local foram para uma tela separada, marcada como demonstração.
+
+Para incluir outro site com RSS, acrescente-o em `lib/domain/models/market_source.dart`.
 
 ### Limites
-- É consulta periódica, não envio instantâneo: a ESPN não oferece esse recurso publicamente.
+- É consulta periódica, não envio instantâneo.
+- A busca procura nas notícias já carregadas (as mais recentes de cada fonte), não no arquivo dos sites.
 - A situação (Fechado, Rumor...) é deduzida da manchete por palavras-chave e pode errar.
-- **Valores de mercado dos jogadores e a lista de negócios continuam sendo base local.** Não há API gratuita e oficial para isso. As telas agora avisam.
+- Feeds RSS podem mudar de endereço ou sair do ar sem aviso. O do ge.globo não pôde ser lido no ambiente de desenvolvimento; confira no celular se o filtro "ge.globo" traz notícias.
+- A mesma negociação pode aparecer mais de uma vez, noticiada por sites diferentes.
+- **Valores de mercado dos jogadores continuam sendo base local.** Não há API gratuita e oficial para isso.
 
 ## Pendente, em ordem de prioridade
 1. **Assinatura do APK.** O projeto e o CI estão prontos. Falta criar a chave e cadastrar os Secrets, conforme [docs/ASSINATURA.md](docs/ASSINATURA.md). Até lá, o CI usa uma chave de teste.

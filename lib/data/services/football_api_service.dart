@@ -4,6 +4,8 @@ import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:sofascore_clone/domain/models/football_models.dart';
 import 'package:sofascore_clone/domain/models/market_feed.dart';
+import 'package:sofascore_clone/domain/models/market_source.dart';
+import 'package:sofascore_clone/domain/services/rss_parser.dart';
 
 class FootballApiPayload {
   const FootballApiPayload({
@@ -71,6 +73,7 @@ class FootballApiService {
   final http.Client _client;
 
   static const Duration _timeout = Duration(seconds: 10);
+  static const Duration _feedTimeout = Duration(seconds: 20);
 
   /// Free public TheSportsDB v1 test key (updated from '3' to '123').
   static const String _theSportsDbBase =
@@ -676,35 +679,63 @@ class FootballApiService {
     }
   }
 
-  /// Notícias do mercado da bola em português (ESPN Brasil).
+  final Map<String, String> _feedEtags = {};
+
+  /// Notícias do mercado de uma fonte (ESPN, ge.globo, Gazeta, Trivela).
   ///
-  /// Uma fonte fora do ar não esconde a outra; só lança erro se as duas
-  /// falharem, para a interface não mostrar "ao vivo" sem conexão.
-  Future<List<MarketFeedItem>> fetchMarketFeed() async {
-    const base = 'https://site.api.espn.com/apis/site/v2/sports/soccer';
-    final results = await Future.wait([
-      _fetchMarketSource('$base/all/news?lang=pt&region=br&limit=50'),
-      _fetchMarketSource('$base/bra.1/news?lang=pt&region=br&limit=30'),
-    ]);
-    if (results.every((items) => items == null)) {
-      throw Exception('Notícias do mercado indisponíveis');
-    }
-    return MarketFeedItem.merge(
-      const [],
-      [for (final items in results) ...?items],
+  /// Lança erro somente se nenhum endereço da fonte responder.
+  Future<List<MarketFeedItem>> fetchMarketSource(MarketSource source) async {
+    var results = await Future.wait(
+      source.urls.map((url) => _fetchMarketUrl(source, url)),
     );
+    if (results.every((items) => items == null)) {
+      results = await Future.wait(
+        source.fallbackUrls.map((url) => _fetchMarketUrl(source, url)),
+      );
+    }
+    if (results.every((items) => items == null)) {
+      throw Exception('${source.name} indisponível');
+    }
+    return [for (final items in results) ...?items];
   }
 
-  Future<List<MarketFeedItem>?> _fetchMarketSource(String url) async {
+  Future<List<MarketFeedItem>?> _fetchMarketUrl(
+    MarketSource source,
+    String url,
+  ) async {
     try {
-      final response = await _client.get(Uri.parse(url)).timeout(_timeout);
+      final isRss = source.format == MarketSourceFormat.rss;
+      final etag = _feedEtags[url];
+      final response = await _client.get(
+        Uri.parse(url),
+        headers: {
+          if (isRss) 'Accept': 'application/rss+xml, application/xml, text/xml',
+          if (isRss) 'User-Agent': 'XandaoScore/1.0 (leitor de RSS)',
+          // Evita baixar de novo um feed que não mudou.
+          'If-None-Match': ?etag,
+        },
+      ).timeout(_feedTimeout);
+      if (response.statusCode == 304) return const [];
       if (response.statusCode != 200) return null;
-      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
-      final articles = decoded is Map ? decoded['articles'] : null;
-      if (articles is! List) return null;
-      return [
-        for (final raw in articles) ?MarketFeedItem.fromEspnArticle(raw),
-      ];
+
+      final List<MarketFeedItem> items;
+      if (isRss) {
+        final parsed = parseRss(decodeFeedBytes(response.bodyBytes));
+        if (parsed == null) return null;
+        items = [
+          for (final item in parsed) ?MarketFeedItem.fromRss(item, source),
+        ];
+      } else {
+        final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+        final articles = decoded is Map ? decoded['articles'] : null;
+        if (articles is! List) return null;
+        items = [
+          for (final raw in articles) ?MarketFeedItem.fromEspnArticle(raw),
+        ];
+      }
+      final newEtag = response.headers['etag'];
+      if (newEtag != null) _feedEtags[url] = newEtag;
+      return items;
     } catch (_) {
       return null;
     }
