@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:sofascore_clone/data/repositories/football_repository.dart';
+import 'package:sofascore_clone/data/services/football_api_service.dart';
 import 'package:sofascore_clone/domain/models/football_models.dart';
 
 enum MarketSortMode { valueDesc, growthDesc, dropDesc, ratingDesc }
@@ -37,10 +38,24 @@ class AppViewModel extends ChangeNotifier {
   bool _isApiConnected = false;
   bool get isApiConnected => _isApiConnected;
 
-  String _apiStatusMessage = 'ESPN API Pública pronta para sincronizar';
+  String _apiStatusMessage = 'ESPN PT-BR + TheSportsDB pronta';
   String get apiStatusMessage => _apiStatusMessage;
 
-  // Matches state
+  bool _isLoadingMatchSummary = false;
+  bool get isLoadingMatchSummary => _isLoadingMatchSummary;
+
+  // Global live player search (TheSportsDB 123)
+  bool _isSearchingGlobalPlayers = false;
+  bool get isSearchingGlobalPlayers => _isSearchingGlobalPlayers;
+
+  List<GlobalPlayerSearchResult> _globalPlayerResults = const [];
+  List<GlobalPlayerSearchResult> get globalPlayerResults =>
+      List.unmodifiable(_globalPlayerResults);
+
+  // Matches state (real calendar date)
+  DateTime _selectedDate = DateTime.now();
+  DateTime get selectedDate => _selectedDate;
+
   int _selectedDayOffset = 0;
   int get selectedDayOffset => _selectedDayOffset;
 
@@ -71,7 +86,7 @@ class AppViewModel extends ChangeNotifier {
   String get marketSearchQuery => _marketSearchQuery;
 
   // Leagues state
-  String _selectedLeagueId = 'bra';
+  String _selectedLeagueId = 'epl';
   String get selectedLeagueId => _selectedLeagueId;
 
   // Favorites state
@@ -90,6 +105,7 @@ class AppViewModel extends ChangeNotifier {
   List<FootballMatch> get allMatches => _repository.getMatches();
   List<TransferDeal> get allTransfers => _repository.getTransfers();
   List<TransferNewsItem> get liveNews => _repository.getLiveNews();
+  bool get hasRemoteMatches => _repository.hasRemoteMatches;
 
   Club clubById(String id) => _repository.getClubById(id);
   League leagueById(String id) => _repository.getLeagueById(id);
@@ -100,11 +116,23 @@ class AppViewModel extends ChangeNotifier {
   int get liveMatchesCount =>
       _repository.getMatches().where((m) => m.isLive).length;
 
+  String get formattedSelectedDate {
+    final d = _selectedDate.day.toString().padLeft(2, '0');
+    final m = _selectedDate.month.toString().padLeft(2, '0');
+    final y = _selectedDate.year;
+    return '$d/$m/$y';
+  }
+
   List<FootballMatch> get filteredMatches {
     final q = _matchSearchQuery.trim().toLowerCase();
     return _repository.getMatches().where((m) {
       if (_onlyLiveMatches && !m.isLive) return false;
-      if (!_onlyLiveMatches && q.isEmpty && m.dayOffset != _selectedDayOffset) {
+      // When showing offline fallback data, filter by dayOffset;
+      // when showing remote matches, all loaded matches already belong to _selectedDate.
+      if (!hasRemoteMatches &&
+          !_onlyLiveMatches &&
+          q.isEmpty &&
+          m.dayOffset != _selectedDayOffset) {
         return false;
       }
       if (q.isNotEmpty) {
@@ -189,24 +217,56 @@ class AppViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> syncFromApi() async {
+  Future<void> syncFromApi({bool includeStandingsAndNews = true}) async {
     if (_isSyncing) return;
     _isSyncing = true;
-    _apiStatusMessage = 'Sincronizando dados reais de futebol...';
+    _apiStatusMessage = 'Atualizando jogos reais de $formattedSelectedDate...';
     notifyListeners();
 
     try {
       final result = await _repository.syncFromApi(
         mode: _apiProviderMode,
+        targetDate: _selectedDate,
+        includeStandingsAndNews: includeStandingsAndNews,
         apiFootballKey: _apiFootballKey,
       );
       _isApiConnected = _apiProviderMode != ApiProviderMode.offlineOnly;
       _apiStatusMessage = result;
     } catch (e) {
       _isApiConnected = false;
-      _apiStatusMessage = 'Offline (fallback local): ${e.toString().replaceFirst('Exception: ', '')}';
+      _apiStatusMessage =
+          'Offline (fallback): ${e.toString().replaceFirst('Exception: ', '')}';
     } finally {
       _isSyncing = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> loadMatchDetails(String matchId) async {
+    if (!matchId.startsWith('espn_')) return;
+    _isLoadingMatchSummary = true;
+    notifyListeners();
+    try {
+      await _repository.loadMatchSummary(matchId);
+    } finally {
+      _isLoadingMatchSummary = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> searchGlobalPlayers(String query) async {
+    final trimmed = query.trim();
+    if (trimmed.length < 2) {
+      _globalPlayerResults = const [];
+      notifyListeners();
+      return;
+    }
+    _isSearchingGlobalPlayers = true;
+    notifyListeners();
+    try {
+      _globalPlayerResults = await _repository.searchGlobalPlayers(trimmed);
+    } finally {
+      _isSearchingGlobalPlayers = false;
       notifyListeners();
     }
   }
@@ -220,8 +280,27 @@ class AppViewModel extends ChangeNotifier {
 
   void setDayOffset(int offset) {
     _selectedDayOffset = offset;
+    final now = DateTime.now();
+    _selectedDate = DateTime(now.year, now.month, now.day)
+        .add(Duration(days: offset));
     _onlyLiveMatches = false;
     notifyListeners();
+    if (_apiProviderMode == ApiProviderMode.espnPublic && _isApiConnected) {
+      syncFromApi(includeStandingsAndNews: false);
+    }
+  }
+
+  void setCustomDate(DateTime date) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final chosen = DateTime(date.year, date.month, date.day);
+    _selectedDate = chosen;
+    _selectedDayOffset = chosen.difference(today).inDays;
+    _onlyLiveMatches = false;
+    notifyListeners();
+    if (_apiProviderMode == ApiProviderMode.espnPublic) {
+      syncFromApi(includeStandingsAndNews: false);
+    }
   }
 
   void toggleOnlyLive() {

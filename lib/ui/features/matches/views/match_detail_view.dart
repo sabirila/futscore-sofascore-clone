@@ -5,7 +5,7 @@ import 'package:sofascore_clone/ui/core/widgets/sofa_charts.dart';
 import 'package:sofascore_clone/ui/core/widgets/sofa_widgets.dart';
 import 'package:sofascore_clone/ui/features/shell/view_models/app_view_model.dart';
 
-class MatchDetailView extends StatelessWidget {
+class MatchDetailView extends StatefulWidget {
   const MatchDetailView({
     super.key,
     required this.matchId,
@@ -18,7 +18,23 @@ class MatchDetailView extends StatelessWidget {
   final void Function(Player player) onPlayerTap;
 
   @override
+  State<MatchDetailView> createState() => _MatchDetailViewState();
+}
+
+class _MatchDetailViewState extends State<MatchDetailView> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      widget.viewModel.loadMatchDetails(widget.matchId);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final viewModel = widget.viewModel;
+    final matchId = widget.matchId;
+    final onPlayerTap = widget.onPlayerTap;
     return ListenableBuilder(
       listenable: viewModel,
       builder: (context, _) {
@@ -35,7 +51,7 @@ class MatchDetailView extends StatelessWidget {
           MatchStatus.live => "AO VIVO • ${match.minute}'",
           MatchStatus.halftime => 'INTERVALO',
           MatchStatus.finished => 'ENCERRADO',
-          MatchStatus.upcoming => 'HOJE • ${match.kickoffTime}',
+          MatchStatus.upcoming => '${viewModel.formattedSelectedDate} • ${match.kickoffTime}',
         };
 
         return DefaultTabController(

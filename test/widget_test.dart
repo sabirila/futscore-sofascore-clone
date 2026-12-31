@@ -198,6 +198,102 @@ void main() {
           200,
         );
       }
+      if (path.endsWith('/summary')) {
+        return http.Response(
+          jsonEncode({
+            'header': {
+              'competitions': [
+                {
+                  'competitors': [
+                    {'homeAway': 'home', 'team': {'id': '364'}},
+                    {'homeAway': 'away', 'team': {'id': '359'}},
+                  ],
+                },
+              ],
+            },
+            'keyEvents': [
+              {
+                'scoringPlay': true,
+                'clock': {'displayValue': "18'"},
+                'type': {'text': 'Gol'},
+                'team': {'id': '364'},
+                'participants': [
+                  {'athlete': {'displayName': 'Mohamed Salah'}},
+                ],
+              },
+            ],
+            'boxscore': {
+              'teams': [
+                {
+                  'team': {'id': '364'},
+                  'statistics': [
+                    {'name': 'possessionPct', 'displayValue': '58'},
+                    {'name': 'totalShots', 'displayValue': '15'},
+                  ],
+                },
+                {
+                  'team': {'id': '359'},
+                  'statistics': [
+                    {'name': 'possessionPct', 'displayValue': '42'},
+                    {'name': 'totalShots', 'displayValue': '9'},
+                  ],
+                },
+              ],
+            },
+            'rosters': [
+              {
+                'team': {'id': '364'},
+                'formation': '4-3-3',
+                'roster': [
+                  {
+                    'starter': true,
+                    'jersey': '1',
+                    'formationPlace': '1',
+                    'athlete': {'shortName': 'Alisson'},
+                  },
+                ],
+              },
+            ],
+          }),
+          200,
+        );
+      }
+      if (path.endsWith('/searchplayers.php')) {
+        return http.Response(
+          jsonEncode({
+            'player': [
+              {
+                'idPlayer': '34161324',
+                'strSport': 'Soccer',
+                'strPlayer': 'Vinícius Júnior',
+                'strTeam': 'Real Madrid',
+                'strNationality': 'Brazil',
+                'strPosition': 'Left Wing',
+                'strSigning': 'EUR 45M',
+                'strWage': '',
+                'dateBorn': '2000-07-12',
+              },
+            ],
+          }),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      }
+      if (path.endsWith('/lookupformerteams.php')) {
+        return http.Response(
+          jsonEncode({
+            'formerteams': [
+              {
+                'strFormerTeam': 'Flamengo',
+                'strJoined': '2017',
+                'strDeparted': '2018',
+                'strMoveType': 'Permanent',
+              },
+            ],
+          }),
+          200,
+        );
+      }
       return http.Response('{}', 404);
     });
 
@@ -208,5 +304,15 @@ void main() {
     expect(vm.allMatches.any((m) => m.id == 'espn_999001'), isTrue);
     expect(vm.liveNews.length, 1);
     expect(vm.liveNews.first.headline, contains('Janela europeia'));
+
+    await vm.loadMatchDetails('espn_999001');
+    final enriched = vm.allMatches.firstWhere((m) => m.id == 'espn_999001');
+    expect(enriched.events.length, 1);
+    expect(enriched.events.first.playerName, 'Mohamed Salah');
+    expect(enriched.homeLineup.length, 1);
+
+    await vm.searchGlobalPlayers('Vinicius');
+    expect(vm.globalPlayerResults.length, 1);
+    expect(vm.globalPlayerResults.first.transferHistory.first.fromClubName, 'Flamengo');
   });
 }

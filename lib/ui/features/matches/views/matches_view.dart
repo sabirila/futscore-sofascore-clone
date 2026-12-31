@@ -25,109 +25,197 @@ class MatchesView extends StatelessWidget {
           grouped.putIfAbsent(m.leagueId, () => []).add(m);
         }
 
-        return CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                child: Column(
-                  children: [
-                    // Date selector + LIVE toggle pill
-                    Row(
-                      children: [
-                        _LivePillButton(
-                          isActive: viewModel.onlyLiveMatches,
-                          liveCount: viewModel.liveMatchesCount,
-                          onTap: viewModel.toggleOnlyLive,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Row(
-                            children: [
-                              _DayChip(
-                                label: 'Ontem',
-                                selected: !viewModel.onlyLiveMatches &&
-                                    viewModel.selectedDayOffset == -1,
-                                onTap: () => viewModel.setDayOffset(-1),
-                              ),
-                              const SizedBox(width: 6),
-                              _DayChip(
-                                label: 'Hoje',
-                                selected: !viewModel.onlyLiveMatches &&
-                                    viewModel.selectedDayOffset == 0,
-                                onTap: () => viewModel.setDayOffset(0),
-                              ),
-                              const SizedBox(width: 6),
-                              _DayChip(
-                                label: 'Amanhã',
-                                selected: !viewModel.onlyLiveMatches &&
-                                    viewModel.selectedDayOffset == 1,
-                                onTap: () => viewModel.setDayOffset(1),
-                              ),
-                            ],
+        return RefreshIndicator(
+          onRefresh: () => viewModel.syncFromApi(includeStandingsAndNews: false),
+          child: CustomScrollView(
+            slivers: [
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                  child: Column(
+                    children: [
+                      // Date selector + LIVE toggle pill + Calendar picker
+                      Row(
+                        children: [
+                          _LivePillButton(
+                            isActive: viewModel.onlyLiveMatches,
+                            liveCount: viewModel.liveMatchesCount,
+                            onTap: viewModel.toggleOnlyLive,
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    // Quick Search + Live simulation button
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            onChanged: viewModel.setMatchSearchQuery,
-                            decoration: const InputDecoration(
-                              hintText: 'Buscar time ou competição...',
-                              prefixIcon: Icon(
-                                Icons.search,
-                                size: 20,
-                                color: SofaColors.textSecondary,
-                              ),
-                              isDense: true,
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Row(
+                              children: [
+                                _DayChip(
+                                  label: 'Ontem',
+                                  selected: !viewModel.onlyLiveMatches &&
+                                      viewModel.selectedDayOffset == -1,
+                                  onTap: () => viewModel.setDayOffset(-1),
+                                ),
+                                const SizedBox(width: 5),
+                                _DayChip(
+                                  label: 'Hoje',
+                                  selected: !viewModel.onlyLiveMatches &&
+                                      viewModel.selectedDayOffset == 0,
+                                  onTap: () => viewModel.setDayOffset(0),
+                                ),
+                                const SizedBox(width: 5),
+                                _DayChip(
+                                  label: 'Amanhã',
+                                  selected: !viewModel.onlyLiveMatches &&
+                                      viewModel.selectedDayOffset == 1,
+                                  onTap: () => viewModel.setDayOffset(1),
+                                ),
+                              ],
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        Tooltip(
-                          message: 'Simular +1 minuto ao vivo',
-                          child: InkWell(
-                            onTap: viewModel.advanceLiveClock,
-                            borderRadius: BorderRadius.circular(12),
-                            child: Container(
-                              height: 44,
-                              padding: const EdgeInsets.symmetric(horizontal: 12),
-                              decoration: BoxDecoration(
-                                color: SofaColors.surfaceElevated,
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: SofaColors.border),
+                          const SizedBox(width: 6),
+                          Tooltip(
+                            message: 'Escolher data no calendário',
+                            child: InkWell(
+                              onTap: () async {
+                                final picked = await showDatePicker(
+                                  context: context,
+                                  initialDate: viewModel.selectedDate,
+                                  firstDate: DateTime(2024),
+                                  lastDate: DateTime(2028),
+                                );
+                                if (picked != null) {
+                                  viewModel.setCustomDate(picked);
+                                }
+                              },
+                              borderRadius: BorderRadius.circular(12),
+                              child: Container(
+                                height: 34,
+                                width: 34,
+                                decoration: BoxDecoration(
+                                  color: SofaColors.surfaceElevated,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(color: SofaColors.border),
+                                ),
+                                child: const Icon(
+                                  Icons.calendar_month_rounded,
+                                  size: 18,
+                                  color: SofaColors.textPrimary,
+                                ),
                               ),
-                              child: const Row(
-                                children: [
-                                  Icon(
-                                    Icons.timer_outlined,
-                                    size: 18,
-                                    color: SofaColors.liveGreen,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      // Live API freshness strip
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: SofaColors.surface,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: SofaColors.border),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              viewModel.isApiConnected
+                                  ? Icons.wifi_tethering_rounded
+                                  : Icons.cloud_off_rounded,
+                              size: 14,
+                              color: viewModel.isApiConnected
+                                  ? SofaColors.liveGreen
+                                  : SofaColors.textMuted,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                '${viewModel.formattedSelectedDate} • ${viewModel.apiStatusMessage}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: SofaColors.textSecondary,
+                                ),
+                              ),
+                            ),
+                            InkWell(
+                              onTap: () => viewModel.syncFromApi(),
+                              child: const Padding(
+                                padding: EdgeInsets.symmetric(horizontal: 4),
+                                child: Text(
+                                  'Atualizar',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                    color: SofaColors.primary,
                                   ),
-                                  SizedBox(width: 4),
-                                  Text(
-                                    '+1\'',
-                                    style: TextStyle(
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      // Quick Search + Live simulation button
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              onChanged: viewModel.setMatchSearchQuery,
+                              decoration: const InputDecoration(
+                                hintText: 'Buscar time ou competição...',
+                                prefixIcon: Icon(
+                                  Icons.search,
+                                  size: 20,
+                                  color: SofaColors.textSecondary,
+                                ),
+                                isDense: true,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Tooltip(
+                            message: 'Simular +1 minuto ao vivo',
+                            child: InkWell(
+                              onTap: viewModel.advanceLiveClock,
+                              borderRadius: BorderRadius.circular(12),
+                              child: Container(
+                                height: 44,
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 12),
+                                decoration: BoxDecoration(
+                                  color: SofaColors.surfaceElevated,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(color: SofaColors.border),
+                                ),
+                                child: const Row(
+                                  children: [
+                                    Icon(
+                                      Icons.timer_outlined,
+                                      size: 18,
                                       color: SofaColors.liveGreen,
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 12,
                                     ),
-                                  ),
-                                ],
+                                    SizedBox(width: 4),
+                                    Text(
+                                      '+1\'',
+                                      style: TextStyle(
+                                        color: SofaColors.liveGreen,
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ],
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
             if (grouped.isEmpty)
               const SliverFillRemaining(
                 hasScrollBody: false,
@@ -224,7 +312,8 @@ class MatchesView extends StatelessWidget {
                   },
                 ),
               ),
-          ],
+            ],
+          ),
         );
       },
     );

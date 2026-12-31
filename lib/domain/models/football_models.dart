@@ -381,7 +381,7 @@ enum ApiProviderMode { espnPublic, apiFootballV3, offlineOnly }
 
 extension ApiProviderModeX on ApiProviderMode {
   String get label => switch (this) {
-    ApiProviderMode.espnPublic => 'ESPN API Pública (Grátis)',
+    ApiProviderMode.espnPublic => 'ESPN PT-BR + TheSportsDB (Grátis)',
     ApiProviderMode.apiFootballV3 => 'API-Football v3 (api-sports.io)',
     ApiProviderMode.offlineOnly => 'Apenas Base Offline',
   };

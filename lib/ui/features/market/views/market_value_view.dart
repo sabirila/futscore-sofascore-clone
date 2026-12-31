@@ -102,18 +102,148 @@ class MarketValueView extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 10),
-                    TextField(
-                      onChanged: viewModel.setMarketSearchQuery,
-                      decoration: const InputDecoration(
-                        hintText: 'Buscar jogador, clube ou país...',
-                        prefixIcon: Icon(
-                          Icons.search,
-                          size: 20,
-                          color: SofaColors.textSecondary,
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            onChanged: viewModel.setMarketSearchQuery,
+                            onSubmitted: viewModel.searchGlobalPlayers,
+                            decoration: const InputDecoration(
+                              hintText: 'Buscar jogador, clube ou país...',
+                              prefixIcon: Icon(
+                                Icons.search,
+                                size: 20,
+                                color: SofaColors.textSecondary,
+                              ),
+                              isDense: true,
+                            ),
+                          ),
                         ),
-                        isDense: true,
-                      ),
+                        const SizedBox(width: 8),
+                        FilledButton.tonal(
+                          onPressed: viewModel.isSearchingGlobalPlayers ||
+                                  viewModel.marketSearchQuery.trim().length < 2
+                              ? null
+                              : () => viewModel.searchGlobalPlayers(
+                                    viewModel.marketSearchQuery,
+                                  ),
+                          style: FilledButton.styleFrom(
+                            backgroundColor:
+                                SofaColors.primary.withValues(alpha: 0.2),
+                            foregroundColor: SofaColors.textPrimary,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 11,
+                            ),
+                          ),
+                          child: viewModel.isSearchingGlobalPlayers
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Text(
+                                  'API Global',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                        ),
+                      ],
                     ),
+                    if (viewModel.globalPlayerResults.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      const Text(
+                        'RESULTADOS AO VIVO • THESPORTSDB API',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w900,
+                          color: SofaColors.liveGreen,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      ...viewModel.globalPlayerResults.map(
+                        (gp) => Container(
+                          margin: const EdgeInsets.only(bottom: 8),
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: SofaColors.surfaceElevated,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color:
+                                  SofaColors.liveGreen.withValues(alpha: 0.35),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      gp.name,
+                                      style: const TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w800,
+                                        color: SofaColors.textPrimary,
+                                      ),
+                                    ),
+                                  ),
+                                  Text(
+                                    gp.position,
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: SofaColors.ratingElite,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${gp.teamName} • ${gp.nationality}${gp.signingFee.isNotEmpty ? ' • Taxa: ${gp.signingFee}' : ''}',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: SofaColors.textSecondary,
+                                ),
+                              ),
+                              if (gp.transferHistory.isNotEmpty) ...[
+                                const SizedBox(height: 6),
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 4,
+                                  children: gp.transferHistory.take(4).map((h) {
+                                    return Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 7,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: SofaColors.surface,
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Text(
+                                        '${h.fromClubName} (${h.dateLabel})',
+                                        style: const TextStyle(
+                                          fontSize: 10.5,
+                                          color: SofaColors.textSecondary,
+                                        ),
+                                      ),
+                                    );
+                                  }).toList(),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 10),
                     // Sort modes
                     SingleChildScrollView(

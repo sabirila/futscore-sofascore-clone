@@ -10,15 +10,18 @@ Aplicativo Android desenvolvido em **Flutter (Dart)** inspirado no **SofaScore**
 - **Ranking & Evolução de Valor de Mercado:** ranking global e do Brasileirão com *sparklines*, comparador lado a lado com **Pentágono de Atributos SofaScore** (ATA, TEC, TAT, DEF, CRI) e gráfico interativo histórico no perfil do jogador.
 - **Ligas & Favoritos:** tabelas de classificação com sequência de forma (`V/E/D`), valor dos elencos e monitoramento de atletas, jogos e clubes favoritos.
 
-## Integração com APIs de Futebol
+## Integração com APIs de Futebol em Tempo Real
 
-O aplicativo suporta dois provedores configuráveis diretamente pelo botão **API (nuvem)** no topo da tela, com fallback automático para a base offline caso não haja internet:
+O aplicativo integra **APIs gratuitas e atualizadas para o dia atual**, configuráveis pelo botão **API (nuvem)** no topo da tela, com fallback automático para a base offline caso não haja internet:
 
-1. **ESPN Public Soccer API (Ativo por padrão — gratuito, sem API key)**
-   - Placares e partidas: `https://site.api.espn.com/apis/site/v2/sports/soccer/{league}/scoreboard` (`bra.1`, `eng.1`, `esp.1`, `ita.1`, `ger.1`, `uefa.champions`)
-   - Classificações: `https://site.api.espn.com/apis/v2/sports/soccer/{league}/standings`
-   - Notícias e plantão do mercado: `https://site.api.espn.com/apis/site/v2/sports/soccer/all/news`
-2. **API-Football v3 (`https://v3.football.api-sports.io`) — opcional com chave gratuita (100 req/dia)**
+1. **ESPN Public Soccer API PT-BR (`?lang=pt&region=br` — Grátis, sem API key)**
+   - **Jogos mundiais de qualquer data (`Ontem`, `Hoje`, `Amanhã` ou Calendário):** `site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard?dates=YYYYMMDD&lang=pt&region=br`
+   - **Detalhes reais sob demanda (gols, cartões, estatísticas e escalações):** `site.api.espn.com/apis/site/v2/sports/soccer/all/summary?event={id}&lang=pt&region=br`
+   - **Classificações reais:** `site.api.espn.com/apis/v2/sports/soccer/{league}/standings?lang=pt&region=br` (`bra.1`, `eng.1`, `esp.1`, `ita.1`, `ger.1`, `uefa.champions`)
+   - **Plantão ao vivo do Mercado da Bola em português:** `site.api.espn.com/apis/site/v2/sports/soccer/all/news?lang=pt&region=br`
+2. **TheSportsDB Public API (`v1/json/123` — Grátis, sem cadastro)**
+   - **Busca global ao vivo de jogadores e histórico real de clubes/transferências:** `thesportsdb.com/api/v1/json/123/searchplayers.php` e `lookupformerteams.php` diretamente na aba **Valores**.
+3. **API-Football v3 (`https://v3.football.api-sports.io`) — opcional com chave gratuita (100 req/dia)**
    - Crie sua chave gratuita em [api-football.com](https://www.api-football.com/) e insira no modal **Fonte de Dados** dentro do app ou passe na compilação:
      ```bash
      flutter run --dart-define=API_FOOTBALL_KEY=SUA_CHAVE_AQUI
