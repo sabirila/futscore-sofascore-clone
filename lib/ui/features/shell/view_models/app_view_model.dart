@@ -320,7 +320,7 @@ class AppViewModel extends ChangeNotifier {
       windowLabel: 'Simulação do Usuário',
       probabilityPercent:
           status == TransferStatus.confirmed ? 100 : probabilityPercent,
-      source: 'Central FutScore',
+      source: 'Central Xandão Score',
       headline:
           '${player.name} ligado ao ${toClub.name} em negociação registrada na central de mercado.',
       contractYears: 4,

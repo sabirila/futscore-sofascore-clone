@@ -1,4 +1,4 @@
-# FutScore — Clone do SofaScore para Android (Transferências & Valor de Mercado)
+# Xandão Score — Clone do SofaScore para Android (Transferências & Valor de Mercado)
 
 Aplicativo Android desenvolvido em **Flutter (Dart)** inspirado no **SofaScore**, focado em **placar ao vivo**, **central de transferências do mercado da bola** e **evolução do valor de mercado de jogadores**, com integração a APIs reais de futebol e fallback offline completo.
 

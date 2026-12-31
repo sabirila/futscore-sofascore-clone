@@ -11,11 +11,11 @@ void main() {
     repository: repository,
     initialApiFootballKey: apiFootballKey,
   );
-  runApp(FutScoreApp(viewModel: viewModel));
+  runApp(XandaoScoreApp(viewModel: viewModel));
 }
 
-class FutScoreApp extends StatelessWidget {
-  const FutScoreApp({
+class XandaoScoreApp extends StatelessWidget {
+  const XandaoScoreApp({
     super.key,
     required this.viewModel,
     this.autoSyncOnStart = true,
@@ -27,7 +27,7 @@ class FutScoreApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'FutScore - SofaScore & Mercado',
+      title: 'Xandão Score',
       debugShowCheckedModeBanner: false,
       theme: SofaTheme.buildDarkTheme(),
       home: AppShell(

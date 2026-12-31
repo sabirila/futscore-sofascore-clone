@@ -16,11 +16,11 @@ void main() {
 
   testWidgets('Navega pelas 5 abas principais estilo SofaScore', (tester) async {
     await tester.pumpWidget(
-      FutScoreApp(viewModel: createVm(), autoSyncOnStart: false),
+      XandaoScoreApp(viewModel: createVm(), autoSyncOnStart: false),
     );
 
     // Aba 1: Jogos
-    expect(find.text('FutScore'), findsOneWidget);
+    expect(find.text('Xandão Score'), findsOneWidget);
     expect(find.text('Real Madrid'), findsOneWidget);
 
     // Aba 2: Transferências (Mercado)
@@ -49,7 +49,7 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      FutScoreApp(viewModel: createVm(), autoSyncOnStart: false),
+      XandaoScoreApp(viewModel: createVm(), autoSyncOnStart: false),
     );
 
     await tester.tap(find.text('Real Madrid').first);
@@ -70,7 +70,7 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      FutScoreApp(viewModel: createVm(), autoSyncOnStart: false),
+      XandaoScoreApp(viewModel: createVm(), autoSyncOnStart: false),
     );
 
     await tester.tap(find.text('Valores'));

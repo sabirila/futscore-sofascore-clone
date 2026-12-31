@@ -243,7 +243,7 @@ class _AppShellState extends State<AppShell> {
       builder: (context, _) {
         final tabIndex = viewModel.selectedTabIndex;
         final titles = [
-          'FutScore',
+          'Xandão Score',
           'Transferências',
           'Valor de Mercado',
           'Classificações',
