@@ -232,7 +232,7 @@ class _AppShellState extends State<AppShell> {
           },
         );
       },
-    );
+    ).whenComplete(keyController.dispose);
   }
 
   @override

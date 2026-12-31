@@ -38,7 +38,18 @@ class _MatchDetailViewState extends State<MatchDetailView> {
     return ListenableBuilder(
       listenable: viewModel,
       builder: (context, _) {
-        final match = viewModel.allMatches.firstWhere((m) => m.id == matchId);
+        final match = viewModel.matchById(matchId);
+        if (match == null) {
+          return Scaffold(
+            appBar: AppBar(title: const Text('Partida')),
+            body: const Center(
+              child: Text(
+                'Partida não encontrada.',
+                style: TextStyle(color: SofaColors.textSecondary),
+              ),
+            ),
+          );
+        }
         final league = viewModel.leagueById(match.leagueId);
         final home = viewModel.clubById(match.homeClubId);
         final away = viewModel.clubById(match.awayClubId);
@@ -51,7 +62,8 @@ class _MatchDetailViewState extends State<MatchDetailView> {
           MatchStatus.live => "AO VIVO • ${match.minute}'",
           MatchStatus.halftime => 'INTERVALO',
           MatchStatus.finished => 'ENCERRADO',
-          MatchStatus.upcoming => '${viewModel.formattedSelectedDate} • ${match.kickoffTime}',
+          MatchStatus.upcoming =>
+            '${viewModel.formattedSelectedDate} • ${match.kickoffTime}',
         };
 
         return DefaultTabController(
@@ -79,16 +91,28 @@ class _MatchDetailViewState extends State<MatchDetailView> {
               ),
               actions: [
                 IconButton(
+                  tooltip: 'Atualizar detalhes da partida',
+                  onPressed: () => viewModel.loadMatchDetails(match.id),
+                  icon: const Icon(Icons.refresh_rounded, size: 20),
+                ),
+                IconButton(
                   onPressed: () => viewModel.toggleFavoriteMatch(match.id),
                   icon: Icon(
                     isFav ? Icons.star_rounded : Icons.star_outline_rounded,
-                    color: isFav ? SofaColors.rumorAmber : SofaColors.textSecondary,
+                    color: isFav
+                        ? SofaColors.rumorAmber
+                        : SofaColors.textSecondary,
                   ),
                 ),
               ],
             ),
             body: Column(
               children: [
+                if (viewModel.isLoadingMatchSummary)
+                  const LinearProgressIndicator(
+                    minHeight: 2.5,
+                    color: SofaColors.liveGreen,
+                  ),
                 // Scoreboard header
                 Container(
                   padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
@@ -373,14 +397,16 @@ class _SummaryTab extends StatelessWidget {
                 ...match.events.map((e) {
                   final icon = e.type == 'goal'
                       ? Icons.sports_soccer
-                      : e.type == 'yellow'
+                      : (e.type == 'yellow' || e.type == 'red')
                           ? Icons.style_rounded
                           : Icons.swap_vert_rounded;
                   final iconColor = e.type == 'goal'
                       ? SofaColors.liveGreen
-                      : e.type == 'yellow'
-                          ? const Color(0xFFFACC15)
-                          : SofaColors.loanSky;
+                      : e.type == 'red'
+                          ? SofaColors.ratingLow
+                          : e.type == 'yellow'
+                              ? const Color(0xFFFACC15)
+                              : SofaColors.loanSky;
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 12),
                     child: Row(
@@ -493,6 +519,18 @@ class _StatsTab extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 16),
+              if (match.stats.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 18),
+                  child: Text(
+                    'Estatísticas detalhadas serão disponibilizadas durante e após a partida.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: SofaColors.textSecondary,
+                    ),
+                  ),
+                ),
               ...match.stats.map((s) {
                 final total = s.homeValue + s.awayValue;
                 final homeRatio = total == 0 ? 0.5 : s.homeValue / total;

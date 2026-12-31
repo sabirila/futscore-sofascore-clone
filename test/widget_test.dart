@@ -314,5 +314,10 @@ void main() {
     await vm.searchGlobalPlayers('Vinicius');
     expect(vm.globalPlayerResults.length, 1);
     expect(vm.globalPlayerResults.first.transferHistory.first.fromClubName, 'Flamengo');
+
+    // Favorite matches from previous dates remain accessible via archive
+    vm.toggleFavoriteMatch('espn_999001');
+    expect(vm.favoriteMatches.any((m) => m.id == 'espn_999001'), isTrue);
+    expect(vm.matchById('m1'), isNotNull);
   });
 }

@@ -13,6 +13,7 @@ class FootballApiPayload {
     required this.news,
     required this.providerLabel,
     required this.syncedDate,
+    this.liveTransferDeals = const [],
   });
 
   final List<League> leagues;
@@ -20,6 +21,7 @@ class FootballApiPayload {
   final List<FootballMatch> matches;
   final Map<String, List<StandingRow>> standingsByLeague;
   final List<TransferNewsItem> news;
+  final List<TransferDeal> liveTransferDeals;
   final String providerLabel;
   final DateTime syncedDate;
 }
@@ -611,7 +613,7 @@ class FootballApiService {
         return (const <Club>[], leagueId, const <StandingRow>[]);
       }
 
-      final decoded = jsonDecode(response.body) as Map<String, Object?>;
+      final decoded = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, Object?>;
       final children = (decoded['children'] as List<Object?>?) ?? const [];
       if (children.isEmpty) {
         return (const <Club>[], leagueId, const <StandingRow>[]);
@@ -695,7 +697,7 @@ class FootballApiService {
 
       for (final response in responses) {
         if (response.statusCode != 200) continue;
-        final decoded = jsonDecode(response.body) as Map<String, Object?>;
+        final decoded = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, Object?>;
         final articles = (decoded['articles'] as List<Object?>?) ?? const [];
 
         for (final raw in articles) {
@@ -756,7 +758,7 @@ class FootballApiService {
       );
     }
 
-    final decoded = jsonDecode(response.body) as Map<String, Object?>;
+    final decoded = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, Object?>;
     final errors = decoded['errors'];
     if (errors is Map && errors.isNotEmpty) {
       throw Exception('API-Football: ${errors.values.first}');

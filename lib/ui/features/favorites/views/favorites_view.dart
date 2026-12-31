@@ -21,15 +21,17 @@ class FavoritesView extends StatelessWidget {
     return ListenableBuilder(
       listenable: viewModel,
       builder: (context, _) {
-        final favMatches = viewModel.allMatches
-            .where((m) => viewModel.isMatchFavorite(m.id))
-            .toList();
+        final favMatches = viewModel.favoriteMatches;
         final favPlayers = viewModel.allPlayers
             .where((p) => viewModel.isPlayerFavorite(p.id))
             .toList();
         final favClubs = viewModel.clubs
             .where((c) => viewModel.isClubFavorite(c.id))
             .toList();
+        final suggestedClubs = [
+          ...favClubs,
+          ...viewModel.clubs.where((c) => !viewModel.isClubFavorite(c.id)),
+        ].take(12);
 
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
@@ -187,7 +189,7 @@ class FavoritesView extends StatelessWidget {
             Wrap(
               spacing: 10,
               runSpacing: 10,
-              children: viewModel.clubs.take(8).map((club) {
+              children: suggestedClubs.map((club) {
                 final isFav = viewModel.isClubFavorite(club.id);
                 return InkWell(
                   onTap: () => viewModel.toggleFavoriteClub(club.id),

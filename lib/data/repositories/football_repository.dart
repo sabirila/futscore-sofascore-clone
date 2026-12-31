@@ -28,6 +28,9 @@ class FootballRepository {
   final List<TransferDeal> _transfers;
   final List<FootballMatch> _matches;
   final Map<String, List<StandingRow>> _standingsByLeague;
+  final Map<String, FootballMatch> _matchArchive = {
+    for (final m in MockFootballData.matches) m.id: m,
+  };
   List<TransferNewsItem> _liveNews = const [];
   bool _hasRemoteMatches = false;
 
@@ -49,6 +52,22 @@ class FootballRepository {
 
   List<FootballMatch> getMatches() => List.unmodifiable(_matches);
 
+  FootballMatch? getMatchById(String id) {
+    for (final m in _matches) {
+      if (m.id == id) return m;
+    }
+    return _matchArchive[id];
+  }
+
+  List<FootballMatch> getMatchesByIds(Iterable<String> ids) {
+    final result = <FootballMatch>[];
+    for (final id in ids) {
+      final m = getMatchById(id);
+      if (m != null) result.add(m);
+    }
+    return result;
+  }
+
   List<TransferNewsItem> getLiveNews() => List.unmodifiable(_liveNews);
 
   List<StandingRow> getStandingsForLeague(String leagueId) =>
@@ -60,7 +79,8 @@ class FootballRepository {
 
   /// Syncs REAL current-day matches, standings, and PT-BR football/transfer
   /// news from the selected API. Replaces mock matches when online so data is
-  /// 100% up-to-date for the requested date.
+  /// 100% up-to-date for the requested date, while preserving archived matches
+  /// so Favorites and open MatchDetail screens never break.
   Future<String> syncFromApi({
     required ApiProviderMode mode,
     DateTime? targetDate,
@@ -101,8 +121,11 @@ class FootballRepository {
       _clubs[club.id] = club;
     }
 
-    if (payload.matches.isNotEmpty) {
+    if (payload.matches.isNotEmpty || mode == ApiProviderMode.espnPublic) {
       _hasRemoteMatches = true;
+      for (final m in payload.matches) {
+        _matchArchive[m.id] = m;
+      }
       _matches
         ..clear()
         ..addAll(payload.matches);
@@ -129,38 +152,44 @@ class FootballRepository {
   Future<bool> loadMatchSummary(String matchId) async {
     if (!matchId.startsWith('espn_')) return false;
     final idx = _matches.indexWhere((m) => m.id == matchId);
-    if (idx == -1) return false;
+    final existing = idx != -1 ? _matches[idx] : _matchArchive[matchId];
+    if (existing == null) return false;
 
     final summary = await _apiService.fetchEspnMatchSummary(matchId);
     if (summary == null) return false;
 
-    final m = _matches[idx];
-    _matches[idx] = FootballMatch(
-      id: m.id,
-      leagueId: m.leagueId,
-      roundLabel: m.roundLabel,
-      dayOffset: m.dayOffset,
-      kickoffTime: m.kickoffTime,
-      status: m.status,
-      minute: m.minute,
-      homeClubId: m.homeClubId,
-      awayClubId: m.awayClubId,
-      homeScore: m.homeScore,
-      awayScore: m.awayScore,
-      stadium: m.stadium,
-      referee: m.referee,
+    final updated = FootballMatch(
+      id: existing.id,
+      leagueId: existing.leagueId,
+      roundLabel: existing.roundLabel,
+      dayOffset: existing.dayOffset,
+      kickoffTime: existing.kickoffTime,
+      status: existing.status,
+      minute: existing.minute,
+      homeClubId: existing.homeClubId,
+      awayClubId: existing.awayClubId,
+      homeScore: existing.homeScore,
+      awayScore: existing.awayScore,
+      stadium: existing.stadium,
+      referee: existing.referee,
       homeFormation: summary.homeFormation,
       awayFormation: summary.awayFormation,
-      momentum: m.momentum,
-      events: summary.events.isNotEmpty ? summary.events : m.events,
-      stats: summary.stats.isNotEmpty ? summary.stats : m.stats,
-      homeLineup:
-          summary.homeLineup.isNotEmpty ? summary.homeLineup : m.homeLineup,
-      awayLineup:
-          summary.awayLineup.isNotEmpty ? summary.awayLineup : m.awayLineup,
-      h2hSummary: m.h2hSummary,
-      mvpPlayerId: m.mvpPlayerId,
+      momentum: existing.momentum,
+      events: summary.events.isNotEmpty ? summary.events : existing.events,
+      stats: summary.stats.isNotEmpty ? summary.stats : existing.stats,
+      homeLineup: summary.homeLineup.isNotEmpty
+          ? summary.homeLineup
+          : existing.homeLineup,
+      awayLineup: summary.awayLineup.isNotEmpty
+          ? summary.awayLineup
+          : existing.awayLineup,
+      h2hSummary: existing.h2hSummary,
+      mvpPlayerId: existing.mvpPlayerId,
     );
+    _matchArchive[matchId] = updated;
+    if (idx != -1) {
+      _matches[idx] = updated;
+    }
     return true;
   }
 

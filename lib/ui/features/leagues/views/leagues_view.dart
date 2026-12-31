@@ -31,9 +31,11 @@ class LeaguesView extends StatelessWidget {
             .toList()
           ..sort((a, b) => b.sofascoreRating.compareTo(a.sofascoreRating));
 
-        return CustomScrollView(
-          slivers: [
-            // League selector chips
+        return RefreshIndicator(
+          onRefresh: () => viewModel.syncFromApi(),
+          child: CustomScrollView(
+            slivers: [
+              // League selector chips
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
@@ -346,7 +348,8 @@ class LeaguesView extends StatelessWidget {
                 ),
               ),
             ),
-          ],
+            ],
+          ),
         );
       },
     );

@@ -21,9 +21,11 @@ class TransfersView extends StatelessWidget {
       builder: (context, _) {
         final transfers = viewModel.filteredTransfers;
 
-        return CustomScrollView(
-          slivers: [
-            // Transfer window hero stats
+        return RefreshIndicator(
+          onRefresh: () => viewModel.syncFromApi(),
+          child: CustomScrollView(
+            slivers: [
+              // Transfer window hero stats
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
@@ -187,41 +189,45 @@ class TransfersView extends StatelessWidget {
                           separatorBuilder: (_, _) => const SizedBox(width: 10),
                           itemBuilder: (context, idx) {
                             final item = viewModel.liveNews[idx];
-                            return Container(
-                              width: 245,
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                color: SofaColors.surfaceElevated,
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                  color: SofaColors.liveGreen
-                                      .withValues(alpha: 0.3),
+                            return InkWell(
+                              onTap: () => _openNewsSheet(context, item),
+                              borderRadius: BorderRadius.circular(12),
+                              child: Container(
+                                width: 245,
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: SofaColors.surfaceElevated,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: SofaColors.liveGreen
+                                        .withValues(alpha: 0.3),
+                                  ),
                                 ),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    '${item.source} • ${item.publishedLabel}',
-                                    style: const TextStyle(
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w700,
-                                      color: SofaColors.ratingElite,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '${item.source} • ${item.publishedLabel}',
+                                      style: const TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w700,
+                                        color: SofaColors.ratingElite,
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    item.headline,
-                                    maxLines: 3,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                      color: SofaColors.textPrimary,
-                                      height: 1.25,
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      item.headline,
+                                      maxLines: 3,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: SofaColors.textPrimary,
+                                        height: 1.25,
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                             );
                           },
@@ -265,9 +271,68 @@ class TransfersView extends StatelessWidget {
                   },
                 ),
               ),
-          ],
+            ],
+          ),
         );
       },
+    );
+  }
+
+  void _openNewsSheet(BuildContext context, TransferNewsItem item) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: SofaColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${item.source} • ${item.publishedLabel}',
+              style: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w800,
+                color: SofaColors.liveGreen,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              item.headline,
+              style: const TextStyle(
+                fontSize: 16.5,
+                fontWeight: FontWeight.w900,
+                color: SofaColors.textPrimary,
+                height: 1.3,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              item.description,
+              style: const TextStyle(
+                fontSize: 13.5,
+                color: SofaColors.textSecondary,
+                height: 1.45,
+              ),
+            ),
+            if (item.linkUrl != null && item.linkUrl!.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(
+                'Fonte: ${item.linkUrl}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: SofaColors.textMuted,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 

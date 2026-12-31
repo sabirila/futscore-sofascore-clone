@@ -110,6 +110,9 @@ class AppViewModel extends ChangeNotifier {
   Club clubById(String id) => _repository.getClubById(id);
   League leagueById(String id) => _repository.getLeagueById(id);
   Player? playerById(String id) => _repository.getPlayerById(id);
+  FootballMatch? matchById(String id) => _repository.getMatchById(id);
+  List<FootballMatch> get favoriteMatches =>
+      _repository.getMatchesByIds(_favoriteMatchIds);
   List<StandingRow> standingsFor(String leagueId) =>
       _repository.getStandingsForLeague(leagueId);
 
