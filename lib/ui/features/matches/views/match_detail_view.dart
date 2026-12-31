@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:sofascore_clone/domain/models/football_models.dart';
 import 'package:sofascore_clone/ui/core/theme/sofa_theme.dart';
@@ -22,12 +24,27 @@ class MatchDetailView extends StatefulWidget {
 }
 
 class _MatchDetailViewState extends State<MatchDetailView> {
+  late final Timer _liveTimer;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       widget.viewModel.loadMatchDetails(widget.matchId);
     });
+    _liveTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      final vm = widget.viewModel;
+      if (!vm.isRealtimeActive) return;
+      if (vm.matchById(widget.matchId)?.isLive ?? false) {
+        vm.loadMatchDetails(widget.matchId, silent: true);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _liveTimer.cancel();
+    super.dispose();
   }
 
   @override
@@ -287,8 +304,8 @@ class _SummaryTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        // Attack Momentum card
-        Container(
+        // Attack Momentum card (as APIs reais não informam esse dado)
+        if (match.momentum.isNotEmpty) Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             color: SofaColors.surface,
@@ -689,12 +706,14 @@ class _H2HTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final totalSquad = home.squadValueMillions + away.squadValueMillions;
+    final hasValues =
+        home.squadValueMillions > 0 && away.squadValueMillions > 0;
     final homeRatio = totalSquad == 0 ? 0.5 : home.squadValueMillions / totalSquad;
 
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Container(
+        if (hasValues) Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             color: SofaColors.surface,

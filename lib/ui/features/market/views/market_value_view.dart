@@ -76,7 +76,7 @@ class MarketValueView extends StatelessWidget {
                                   ),
                                 ),
                                 Text(
-                                  '${players.length} atletas listados no filtro atual',
+                                  '${players.length} atletas • base de demonstração, não atualizada',
                                   style: const TextStyle(
                                     fontSize: 11.5,
                                     color: SofaColors.textSecondary,
@@ -356,7 +356,7 @@ class MarketValueView extends StatelessWidget {
     final players = viewModel.allPlayers;
     if (players.length < 2) return;
     var p1Id = players[0].id;
-    var p2Id = players[2].id; // Yamal vs Vinícius Jr default
+    var p2Id = players[players.length > 2 ? 2 : 1].id;
 
     showModalBottomSheet<void>(
       context: context,
