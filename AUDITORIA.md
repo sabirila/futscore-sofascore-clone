@@ -35,7 +35,7 @@
 - **Valores de mercado dos jogadores e a lista de negócios continuam sendo base local.** Não há API gratuita e oficial para isso. As telas agora avisam.
 
 ## Pendente, em ordem de prioridade
-1. **Assinatura do APK.** A versão release usa a chave de debug. Cada build no GitHub gera uma chave nova, então o celular recusa atualizar por cima. Crie uma keystore e guarde nos Secrets do repositório.
+1. **Assinatura do APK.** O projeto e o CI estão prontos. Falta criar a chave e cadastrar os Secrets, conforme [docs/ASSINATURA.md](docs/ASSINATURA.md). Até lá, o CI usa uma chave de teste.
 2. **Fonte de valores e transferências.** API-Football (transferências, com chave) ou um provedor pago como Sportmonks ou Sportradar.
 3. **Marca e termos de uso.** "SofaScore" aparece em telas, código e README, inclusive em notas que não vêm do SofaScore. A API da ESPN não é documentada nem tem garantia de continuidade. Revise antes de publicar em loja.
 4. **Favoritos e chave de API se perdem ao fechar o app.** Usar `shared_preferences` e `flutter_secure_storage`.
