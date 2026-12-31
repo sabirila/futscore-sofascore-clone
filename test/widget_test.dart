@@ -94,6 +94,15 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('EVOLUÇÃO DO VALOR DE MERCADO'), findsOneWidget);
+    expect(
+      find.text('Valor e histórico de demonstração, não conferidos.'),
+      findsOneWidget,
+    );
+    await tester.scrollUntilVisible(
+      find.text('ATRIBUTOS SOFASCORE'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
     expect(find.text('ATRIBUTOS SOFASCORE'), findsOneWidget);
   });
 
