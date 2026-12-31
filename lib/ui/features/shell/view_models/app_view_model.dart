@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:sofascore_clone/data/repositories/football_repository.dart';
 import 'package:sofascore_clone/data/services/football_api_service.dart';
+import 'package:flutter/services.dart' show rootBundle;
+import 'package:sofascore_clone/data/services/media_lookup.dart';
 import 'package:sofascore_clone/domain/models/football_models.dart';
 import 'package:sofascore_clone/domain/models/market_feed.dart';
 import 'package:sofascore_clone/domain/models/market_source.dart';
@@ -323,7 +327,52 @@ class AppViewModel extends ChangeNotifier {
   void setForeground(bool value) {
     if (_isInForeground == value) return;
     _isInForeground = value;
+    if (value) unawaited(loadMarketValues());
     _applyRealtimeState();
+  }
+
+  DateTime? get valuesUpdatedAt => _repository.valuesUpdatedAt;
+  String? get valuesSource => _repository.valuesSource;
+  int get verifiedValuesCount =>
+      allPlayers.where((p) => p.hasVerifiedValue).length;
+
+  DateTime? _valuesCheckedAt;
+
+  /// Carrega os valores conferidos: primeiro a cópia que veio com o app,
+  /// depois a mais recente do repositório (no máximo uma vez a cada 12 h).
+  Future<void> loadMarketValues() async {
+    MediaLookup.instance.enabled = true;
+    if (_repository.valuesUpdatedAt == null) {
+      try {
+        _repository.applyMarketValues(
+          await rootBundle.loadString('data/valores.json'),
+        );
+        _notify();
+      } catch (_) {
+        // Sem a cópia local, seguem os valores de demonstração.
+      }
+    }
+    final last = _valuesCheckedAt;
+    final now = DateTime.now();
+    if (_apiProviderMode == ApiProviderMode.offlineOnly ||
+        (last != null && now.difference(last) < const Duration(hours: 12))) {
+      return;
+    }
+    _valuesCheckedAt = now;
+    try {
+      await _repository.refreshMarketValues();
+      _notify();
+    } catch (_) {
+      // Sem conexão: tenta de novo quando o app voltar a abrir.
+      _valuesCheckedAt = null;
+    }
+  }
+
+  /// Usado em testes e em recargas manuais.
+  int applyMarketValues(String jsonText) {
+    final verified = _repository.applyMarketValues(jsonText);
+    _notify();
+    return verified;
   }
 
   void toggleRealtime() {

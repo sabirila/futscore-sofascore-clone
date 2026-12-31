@@ -42,6 +42,7 @@ class Club {
     required this.primaryColor,
     required this.secondaryColor,
     required this.squadValueMillions,
+    this.logoUrl,
   });
 
   final String id;
@@ -53,6 +54,9 @@ class Club {
   final Color secondaryColor;
   /// 0 = valor desconhecido (clubes vindos das APIs, que não o informam).
   final double squadValueMillions;
+
+  /// Endereço do escudo, quando a API informa.
+  final String? logoUrl;
 }
 
 @immutable
@@ -167,6 +171,8 @@ class Player {
     required this.seasonStats,
     required this.valueHistory,
     required this.transferHistory,
+    this.valueCheckedAt,
+    this.valueReferenceUrl,
   });
 
   final String id;
@@ -189,6 +195,45 @@ class Player {
   final PlayerSeasonStats seasonStats;
   final List<MarketValuePoint> valueHistory;
   final List<PlayerTransferHistoryItem> transferHistory;
+
+  /// Data em que o valor foi conferido em fonte pública. `null` = valor de
+  /// demonstração, não conferido.
+  final DateTime? valueCheckedAt;
+  final String? valueReferenceUrl;
+
+  bool get hasVerifiedValue => valueCheckedAt != null;
+
+  /// Cópia com valor de mercado conferido.
+  Player withVerifiedValue({
+    required double valueMillions,
+    required DateTime checkedAt,
+    double? previousValueMillions,
+    String? referenceUrl,
+  }) => Player(
+    id: id,
+    name: name,
+    shortName: shortName,
+    clubId: clubId,
+    leagueId: leagueId,
+    nationality: nationality,
+    flag: flag,
+    age: age,
+    shirtNumber: shirtNumber,
+    position: position,
+    preferredFoot: preferredFoot,
+    heightCm: heightCm,
+    contractUntil: contractUntil,
+    sofascoreRating: sofascoreRating,
+    marketValueMillions: valueMillions,
+    // Sem valor anterior conferido, não se inventa variação.
+    previousMarketValueMillions: previousValueMillions ?? valueMillions,
+    attributes: attributes,
+    seasonStats: seasonStats,
+    valueHistory: valueHistory,
+    transferHistory: transferHistory,
+    valueCheckedAt: checkedAt,
+    valueReferenceUrl: referenceUrl,
+  );
 
   double get valueDeltaMillions =>
       marketValueMillions - previousMarketValueMillions;

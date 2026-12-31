@@ -76,7 +76,8 @@ class MarketValueView extends StatelessWidget {
                                   ),
                                 ),
                                 Text(
-                                  '${players.length} atletas • base de demonstração, não atualizada',
+                                  _valuesNote(viewModel, players.length),
+                                  maxLines: 3,
                                   style: const TextStyle(
                                     fontSize: 11.5,
                                     color: SofaColors.textSecondary,
@@ -651,11 +652,31 @@ class _MarketPlayerRow extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 2),
-                MarketDeltaChip(
-                  deltaMillions: player.valueDeltaMillions,
-                  deltaPercent: player.valueDeltaPercent,
-                  compact: true,
-                ),
+                // Só mostra variação quando há valor anterior conferido.
+                if (player.hasVerifiedValue && player.valueDeltaMillions == 0)
+                  Text(
+                    'conferido ${_shortDate(player.valueCheckedAt!)}',
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      color: SofaColors.liveGreen,
+                    ),
+                  )
+                else if (player.hasVerifiedValue)
+                  MarketDeltaChip(
+                    deltaMillions: player.valueDeltaMillions,
+                    deltaPercent: player.valueDeltaPercent,
+                    compact: true,
+                  )
+                else
+                  const Text(
+                    'não conferido',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      color: SofaColors.rumorAmber,
+                    ),
+                  ),
               ],
             ),
           ],
@@ -749,4 +770,17 @@ class _CompareRow extends StatelessWidget {
       ),
     );
   }
+}
+
+String _shortDate(DateTime date) =>
+    '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}';
+
+String _valuesNote(AppViewModel vm, int listed) {
+  final updated = vm.valuesUpdatedAt;
+  if (updated == null) {
+    return '$listed atletas • valores de demonstração, não conferidos';
+  }
+  return '$listed atletas • ${vm.verifiedValuesCount} com valor conferido • '
+      '${vm.valuesSource ?? 'fontes públicas'} • base de '
+      '${_shortDate(updated)}/${updated.year}';
 }

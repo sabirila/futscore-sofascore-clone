@@ -1,0 +1,26 @@
+{
+  "atualizadoEm": "2026-12-31",
+  "fonte": "Transfermarkt, conforme divulgado pela imprensa",
+  "jogadores": [
+    {"id": "yamal", "nome": "Lamine Yamal", "busca": "Lamine Yamal", "valor": 250, "conferidoEm": "2026-12-23", "referencia": "https://www.extra.ec/noticia/deportes/futbolistas-valiosos-mundo-2026-quienes-lideran-ranking-171773.html"},
+    {"id": "haaland", "nome": "Erling Haaland", "busca": "Erling Haaland", "valor": 220, "conferidoEm": "2026-12-23", "referencia": "https://www.extra.ec/noticia/deportes/futbolistas-valiosos-mundo-2026-quienes-lideran-ranking-171773.html"},
+    {"id": "bellingham", "nome": "Jude Bellingham", "busca": "Jude Bellingham", "valor": 200, "conferidoEm": "2026-12-23", "referencia": "https://www.extra.ec/noticia/deportes/futbolistas-valiosos-mundo-2026-quienes-lideran-ranking-171773.html"},
+    {"id": "mbappe", "nome": "Kylian Mbappé", "busca": "Kylian Mbappe", "valor": 200, "conferidoEm": "2026-12-23", "referencia": "https://www.extra.ec/noticia/deportes/futbolistas-valiosos-mundo-2026-quienes-lideran-ranking-171773.html"},
+    {"id": "pedri", "nome": "Pedri", "busca": "Pedri", "valor": 150, "conferidoEm": "2026-12-23", "referencia": "https://www.extra.ec/noticia/deportes/futbolistas-valiosos-mundo-2026-quienes-lideran-ranking-171773.html"},
+    {"id": "vini", "nome": "Vinícius Júnior", "busca": "Vinicius Junior", "valor": 110, "conferidoEm": "2026-12-15", "referencia": "https://www.laprensa.hn/fotogalerias/lamine-yamal-humilla-mbappe-futbolista-mas-valioso-haaland-bellingham-vinicius-transfermarkt-DM32940560"},
+    {"id": "vitor_roque", "nome": "Vitor Roque", "busca": "Vitor Roque", "valor": 32, "conferidoEm": "2026-12-20", "referencia": "https://br.bolavip.com/campeonato-brasileirao/os-10-jogadores-mais-valorizados-do-brasileirao-2026-veja-quem-lidera-o-ranking"},
+    {"id": "pedro", "nome": "Pedro", "busca": "Pedro Guilherme", "valor": 22, "conferidoEm": "2026-12-20", "referencia": "https://br.bolavip.com/campeonato-brasileirao/os-10-jogadores-mais-valorizados-do-brasileirao-2026-veja-quem-lidera-o-ranking"},
+    {"id": "wirtz", "nome": "Florian Wirtz", "busca": "Florian Wirtz"},
+    {"id": "palmer", "nome": "Cole Palmer", "busca": "Cole Palmer"},
+    {"id": "raphinha", "nome": "Raphinha", "busca": "Raphinha"},
+    {"id": "rodrygo", "nome": "Rodrygo", "busca": "Rodrygo"},
+    {"id": "estevao", "nome": "Estêvão", "busca": "Estevao Willian"},
+    {"id": "bruno_g", "nome": "Bruno Guimarães", "busca": "Bruno Guimaraes"},
+    {"id": "saliba", "nome": "William Saliba", "busca": "William Saliba"},
+    {"id": "endrick", "nome": "Endrick", "busca": "Endrick"},
+    {"id": "alisson", "nome": "Alisson Becker", "busca": "Alisson Becker"},
+    {"id": "luiz_henrique", "nome": "Luiz Henrique", "busca": "Luiz Henrique"},
+    {"id": "arrascaeta", "nome": "Giorgian de Arrascaeta", "busca": "Giorgian De Arrascaeta"},
+    {"id": "garro", "nome": "Rodrigo Garro", "busca": "Rodrigo Garro"}
+  ]
+}

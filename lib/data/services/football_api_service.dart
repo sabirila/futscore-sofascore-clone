@@ -679,6 +679,20 @@ class FootballApiService {
     }
   }
 
+  static const marketValuesUrl =
+      'https://raw.githubusercontent.com/sabirila/futscore-sofascore-clone/main/data/valores.json';
+
+  /// Base de valores de mercado conferidos, mantida no repositório do app.
+  Future<String> fetchMarketValuesJson() async {
+    final response = await _client
+        .get(Uri.parse(marketValuesUrl))
+        .timeout(_timeout);
+    if (response.statusCode != 200) {
+      throw Exception('Base de valores indisponível');
+    }
+    return utf8.decode(response.bodyBytes);
+  }
+
   final Map<String, String> _feedEtags = {};
 
   /// Notícias do mercado de uma fonte (ESPN, ge.globo, Gazeta, Trivela).
@@ -1049,7 +1063,21 @@ class FootballApiService {
       primaryColor: _parseHexColor(colorHex, const Color(0xFF2563EB)),
       secondaryColor: _parseHexColor(altHex, const Color(0xFFE2E8F0)),
       squadValueMillions: 0,
+      logoUrl: _espnLogo(team),
     );
+  }
+
+  /// O placar traz `logo`; a tabela traz `logos[0].href`.
+  static String? _espnLogo(Map<String, Object?> team) {
+    final logo = team['logo'];
+    if (logo is String && logo.isNotEmpty) return logo;
+    final logos = team['logos'];
+    if (logos is List && logos.isNotEmpty) {
+      final first = logos.first;
+      final href = first is Map ? first['href'] : null;
+      if (href is String && href.isNotEmpty) return href;
+    }
+    return null;
   }
 
   List<MatchStatItem> _parseEspnStats(

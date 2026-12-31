@@ -48,7 +48,13 @@ Para incluir outro site com RSS, acrescente-o em `lib/domain/models/market_sourc
 - A situação (Fechado, Rumor...) é deduzida da manchete por palavras-chave e pode errar.
 - Feeds RSS podem mudar de endereço ou sair do ar sem aviso. O do ge.globo não pôde ser lido no ambiente de desenvolvimento; confira no celular se o filtro "ge.globo" traz notícias.
 - A mesma negociação pode aparecer mais de uma vez, noticiada por sites diferentes.
-- **Valores de mercado dos jogadores continuam sendo base local.** Não há API gratuita e oficial para isso.
+- A base de jogadores (20 atletas e seus clubes) continua local. Os valores conferidos vêm de `data/valores.json`.
+
+## Valores, fotos e escudos
+- **Valores:** `data/valores.json` guarda valores conferidos em publicações datadas, com link. O app baixa a versão da `main` ao abrir. Jogadores sem valor conferido aparecem como "não conferido".
+- **Escudos oficiais:** carregados da ESPN; o escudo desenhado fica como reserva.
+- **Fotos:** cadastro do TheSportsDB, aceitas só quando nome e clube conferem.
+- Detalhes e regras da atualização semanal em [docs/VALORES.md](docs/VALORES.md).
 
 ## Pendente, em ordem de prioridade
 1. **Assinatura do APK.** O projeto e o CI estão prontos. Falta criar a chave e cadastrar os Secrets, conforme [docs/ASSINATURA.md](docs/ASSINATURA.md). Até lá, o CI usa uma chave de teste.
