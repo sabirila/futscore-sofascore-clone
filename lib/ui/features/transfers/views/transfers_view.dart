@@ -3,6 +3,7 @@ import 'package:sofascore_clone/domain/models/football_models.dart';
 import 'package:sofascore_clone/ui/core/theme/sofa_theme.dart';
 import 'package:sofascore_clone/ui/core/widgets/sofa_widgets.dart';
 import 'package:sofascore_clone/ui/features/shell/view_models/app_view_model.dart';
+import 'package:sofascore_clone/ui/features/transfers/widgets/live_market_panel.dart';
 
 class TransfersView extends StatelessWidget {
   const TransfersView({
@@ -22,7 +23,7 @@ class TransfersView extends StatelessWidget {
         final transfers = viewModel.filteredTransfers;
 
         return RefreshIndicator(
-          onRefresh: () => viewModel.syncFromApi(),
+          onRefresh: viewModel.refreshMarket,
           child: CustomScrollView(
             slivers: [
               // Transfer window hero stats
@@ -31,6 +32,30 @@ class TransfersView extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
                 child: Column(
                   children: [
+                    LiveMarketPanel(viewModel: viewModel),
+                    const SizedBox(height: 14),
+                    const Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'NEGÓCIOS DE DEMONSTRAÇÃO',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w900,
+                          color: SofaColors.textSecondary,
+                        ),
+                      ),
+                    ),
+                    const Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'Base local e simulações suas. Não são atualizados.',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: SofaColors.textSecondary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
                     Container(
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
@@ -120,7 +145,7 @@ class TransfersView extends StatelessWidget {
                         ],
                       ),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 8),
                     // Search bar
                     TextField(
                       onChanged: viewModel.setTransferSearchQuery,
@@ -159,81 +184,6 @@ class TransfersView extends StatelessWidget {
                         ],
                       ),
                     ),
-                    if (viewModel.liveNews.isNotEmpty) ...[
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          const Icon(
-                            Icons.rss_feed_rounded,
-                            size: 15,
-                            color: SofaColors.liveGreen,
-                          ),
-                          const SizedBox(width: 6),
-                          const Text(
-                            'PLANTÃO AO VIVO (API ESPN)',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w900,
-                              color: SofaColors.liveGreen,
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      SizedBox(
-                        height: 92,
-                        child: ListView.separated(
-                          scrollDirection: Axis.horizontal,
-                          itemCount: viewModel.liveNews.length,
-                          separatorBuilder: (_, _) => const SizedBox(width: 10),
-                          itemBuilder: (context, idx) {
-                            final item = viewModel.liveNews[idx];
-                            return InkWell(
-                              onTap: () => _openNewsSheet(context, item),
-                              borderRadius: BorderRadius.circular(12),
-                              child: Container(
-                                width: 245,
-                                padding: const EdgeInsets.all(10),
-                                decoration: BoxDecoration(
-                                  color: SofaColors.surfaceElevated,
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                    color: SofaColors.liveGreen
-                                        .withValues(alpha: 0.3),
-                                  ),
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      '${item.source} • ${item.publishedLabel}',
-                                      style: const TextStyle(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w700,
-                                        color: SofaColors.ratingElite,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      item.headline,
-                                      maxLines: 3,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
-                                        color: SofaColors.textPrimary,
-                                        height: 1.25,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                    ],
                   ],
                 ),
               ),
@@ -278,64 +228,6 @@ class TransfersView extends StatelessWidget {
     );
   }
 
-  void _openNewsSheet(BuildContext context, TransferNewsItem item) {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: SofaColors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (context) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '${item.source} • ${item.publishedLabel}',
-              style: const TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w800,
-                color: SofaColors.liveGreen,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              item.headline,
-              style: const TextStyle(
-                fontSize: 16.5,
-                fontWeight: FontWeight.w900,
-                color: SofaColors.textPrimary,
-                height: 1.3,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              item.description,
-              style: const TextStyle(
-                fontSize: 13.5,
-                color: SofaColors.textSecondary,
-                height: 1.45,
-              ),
-            ),
-            if (item.linkUrl != null && item.linkUrl!.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Text(
-                'Fonte: ${item.linkUrl}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 11,
-                  color: SofaColors.textMuted,
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
   void _openSimulateSheet(BuildContext context) {
     final players = viewModel.allPlayers;
     final clubs = viewModel.clubs;
@@ -362,7 +254,7 @@ class TransfersView extends StatelessWidget {
                 20,
                 MediaQuery.of(context).viewInsets.bottom + 24,
               ),
-              child: Column(
+              child: SingleChildScrollView(child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -377,6 +269,7 @@ class TransfersView extends StatelessWidget {
                   const SizedBox(height: 14),
                   DropdownButtonFormField<String>(
                     initialValue: selectedPlayerId,
+                    isExpanded: true,
                     decoration: const InputDecoration(labelText: 'Jogador'),
                     dropdownColor: SofaColors.surfaceElevated,
                     items: players
@@ -396,6 +289,7 @@ class TransfersView extends StatelessWidget {
                   const SizedBox(height: 10),
                   DropdownButtonFormField<String>(
                     initialValue: selectedToClubId,
+                    isExpanded: true,
                     decoration: const InputDecoration(labelText: 'Clube Destino'),
                     dropdownColor: SofaColors.surfaceElevated,
                     items: clubs
@@ -497,7 +391,7 @@ class TransfersView extends StatelessWidget {
                     ),
                   ),
                 ],
-              ),
+              )),
             );
           },
         );

@@ -26,7 +26,7 @@ class MatchesView extends StatelessWidget {
         }
 
         return RefreshIndicator(
-          onRefresh: () => viewModel.syncFromApi(includeStandingsAndNews: false),
+          onRefresh: () => viewModel.syncFromApi(includeStandings: false),
           child: CustomScrollView(
             slivers: [
               SliverToBoxAdapter(
@@ -174,8 +174,8 @@ class MatchesView extends StatelessWidget {
                               ),
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          Tooltip(
+                          // Só para jogos de demonstração: nunca altera um real.
+                          if (!viewModel.hasRemoteMatches) Tooltip(
                             message: 'Simular +1 minuto ao vivo',
                             child: InkWell(
                               onTap: viewModel.advanceLiveClock,

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:sofascore_clone/domain/models/football_models.dart';
+import 'package:sofascore_clone/domain/models/market_feed.dart';
 
 class FootballApiPayload {
   const FootballApiPayload({
@@ -10,18 +11,14 @@ class FootballApiPayload {
     required this.clubs,
     required this.matches,
     required this.standingsByLeague,
-    required this.news,
     required this.providerLabel,
     required this.syncedDate,
-    this.liveTransferDeals = const [],
   });
 
   final List<League> leagues;
   final List<Club> clubs;
   final List<FootballMatch> matches;
   final Map<String, List<StandingRow>> standingsByLeague;
-  final List<TransferNewsItem> news;
-  final List<TransferDeal> liveTransferDeals;
   final String providerLabel;
   final DateTime syncedDate;
 }
@@ -98,17 +95,17 @@ class FootballApiService {
   }
 
   /// Fetches REAL matches for the exact requested date across ALL leagues
-  /// worldwide (in PT-BR), real league standings, and real-time PT-BR football
-  /// & transfer market news from ESPN Public Soccer API (100% free, no key).
+  /// worldwide (in PT-BR) and real league standings from the ESPN public API.
   Future<FootballApiPayload> fetchFromEspnPublic({
     DateTime? targetDate,
-    bool includeStandingsAndNews = true,
+    bool includeStandings = true,
   }) async {
     final date = targetDate ?? DateTime.now();
     final dateParam = formatEspnDate(date);
     final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final targetDay = DateTime(date.year, date.month, date.day);
+    // UTC evita erro de um dia nas viradas de horário de verão.
+    final today = DateTime.utc(now.year, now.month, now.day);
+    final targetDay = DateTime.utc(date.year, date.month, date.day);
     final dayOffset = targetDay.difference(today).inDays.clamp(-1, 1);
 
     final discoveredLeagues = <String, League>{};
@@ -126,8 +123,7 @@ class FootballApiService {
     }
     fetchedMatches.addAll(allRes.$3);
 
-    List<TransferNewsItem> news = const [];
-    if (includeStandingsAndNews) {
+    if (includeStandings) {
       // 2. Fetch real current standings for top leagues in parallel
       final standingsEntries = [
         const MapEntry('bra', 'bra.1'),
@@ -143,12 +139,7 @@ class FootballApiService {
           (entry) => _fetchEspnStandingsForLeague(entry.key, entry.value),
         ),
       );
-
-      // 3. Fetch real-time PT-BR soccer & transfer market news
-      final newsFuture = _fetchEspnTransferNewsPtBr();
-
       final standingsResults = await standingsFuture;
-      news = await newsFuture;
 
       for (final res in standingsResults) {
         for (final c in res.$1) {
@@ -165,7 +156,6 @@ class FootballApiService {
       clubs: discoveredClubs.values.toList(),
       matches: fetchedMatches,
       standingsByLeague: fetchedStandings,
-      news: news,
       providerLabel: 'ESPN PT-BR + TheSportsDB',
       syncedDate: date,
     );
@@ -474,22 +464,24 @@ class FootballApiService {
 
   Future<(List<League>, List<Club>, List<FootballMatch>)>
       _fetchEspnAllScoreboard(String dateParam, int dayOffset) async {
-    try {
-      final uri = Uri.parse(
-        'https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard?dates=$dateParam&lang=pt&region=br',
-      );
-      final response = await _client.get(uri).timeout(_timeout);
-      if (response.statusCode != 200) {
-        return (const <League>[], const <Club>[], const <FootballMatch>[]);
-      }
+    // Falhas de rede são propagadas: antes viravam lista vazia e o app
+    // aparecia como "conectado" mesmo sem internet.
+    final uri = Uri.parse(
+      'https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard?dates=$dateParam&limit=300&lang=pt&region=br',
+    );
+    final response = await _client.get(uri).timeout(_timeout);
+    if (response.statusCode != 200) {
+      throw Exception('ESPN retornou HTTP ${response.statusCode}');
+    }
 
-      final decoded = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, Object?>;
-      final events = (decoded['events'] as List<Object?>?) ?? const [];
-      final leaguesMap = <String, League>{};
-      final clubs = <Club>[];
-      final matches = <FootballMatch>[];
+    final decoded = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, Object?>;
+    final events = (decoded['events'] as List<Object?>?) ?? const [];
+    final leaguesMap = <String, League>{};
+    final clubs = <Club>[];
+    final matches = <FootballMatch>[];
 
-      for (final rawEvent in events.take(40)) {
+    for (final rawEvent in events) {
+      try {
         final event = rawEvent as Map<String, Object?>?;
         if (event == null) continue;
         final competitions = (event['competitions'] as List<Object?>?) ?? const [];
@@ -502,7 +494,10 @@ class FootballApiService {
             ((event['season'] as Map<String, Object?>?)?['slug'] as String? ??
                     'internacional')
                 .toLowerCase();
-        final leagueInfo = _resolveLeagueFromSeasonSlug(seasonSlug);
+        final leagueInfo = _resolveLeague(
+          '${event['uid'] ?? ''}',
+          seasonSlug,
+        );
         leaguesMap[leagueInfo.id] = leagueInfo;
 
         final homeComp = competitors.firstWhere(
@@ -539,11 +534,17 @@ class FootballApiService {
             int.tryParse(displayClock.split('+').first) ??
             ((statusMap['clock'] as num?)?.toInt() ?? 0) ~/ 60;
 
+        final statusName = (statusType['name'] as String? ?? '').toUpperCase();
+        // Adiados e cancelados chegam como "post", mas não têm resultado.
+        final notPlayed = RegExp('POSTPONED|CANCEL').hasMatch(statusName);
+
         final matchStatus = switch (state) {
-          'in' => detail.toUpperCase().contains('INT') ||
-                  detail.toUpperCase().contains('HT')
+          'in' => statusName == 'STATUS_HALFTIME' ||
+                  const {'HT', 'INT', 'INTERVALO'}
+                      .contains(detail.toUpperCase())
               ? MatchStatus.halftime
               : MatchStatus.live,
+          'post' when notPlayed => MatchStatus.upcoming,
           'post' => MatchStatus.finished,
           _ => MatchStatus.upcoming,
         };
@@ -569,7 +570,7 @@ class FootballApiService {
             kickoffTime: kickoff,
             status: matchStatus,
             minute: matchStatus == MatchStatus.live
-                ? parsedMin.clamp(1, 95)
+                ? parsedMin.clamp(1, 130)
                 : (matchStatus == MatchStatus.finished ? 90 : 0),
             homeClubId: homeClub.id,
             awayClubId: awayClub.id,
@@ -579,9 +580,8 @@ class FootballApiService {
             referee: 'Arbitragem oficial',
             homeFormation: '4-3-3',
             awayFormation: '4-2-3-1',
-            momentum: matchStatus == MatchStatus.upcoming
-                ? const []
-                : const [18, 32, -15, -28, 42, 22, -18, 38, -12, 28, 14, -20],
+            // A ESPN não informa pressão de ataque; não inventamos a curva.
+            momentum: const [],
             events: const [],
             stats: parsedStats,
             homeLineup: const [],
@@ -592,12 +592,13 @@ class FootballApiService {
             ],
           ),
         );
+      } catch (_) {
+        // Um evento fora do formato não pode derrubar os demais.
+        continue;
       }
-
-      return (leaguesMap.values.toList(), clubs, matches);
-    } catch (_) {
-      return (const <League>[], const <Club>[], const <FootballMatch>[]);
     }
+
+    return (leaguesMap.values.toList(), clubs, matches);
   }
 
   Future<(List<Club>, String, List<StandingRow>)> _fetchEspnStandingsForLeague(
@@ -627,7 +628,7 @@ class FootballApiService {
       final clubs = <Club>[];
       final rows = <StandingRow>[];
 
-      for (var i = 0; i < entries.length && i < 20; i++) {
+      for (var i = 0; i < entries.length; i++) {
         final entry = entries[i] as Map<String, Object?>;
         final teamMap = entry['team'] as Map<String, Object?>? ?? const {};
         final club = _parseEspnClub(teamMap, leagueId);
@@ -662,7 +663,8 @@ class FootballApiService {
             lost: lost,
             goalsFor: gf,
             goalsAgainst: ga,
-            form: const ['V', 'E', 'V', 'V', 'D'],
+            // A tabela da ESPN não traz a sequência de resultados.
+            form: const [],
           ),
         );
       }
@@ -674,66 +676,37 @@ class FootballApiService {
     }
   }
 
-  /// Fetches real-time Portuguese football & transfer market news from ESPN BR
-  /// (all leagues + Brasileirão), prioritizing transfer/market headlines.
-  Future<List<TransferNewsItem>> _fetchEspnTransferNewsPtBr() async {
+  /// Notícias do mercado da bola em português (ESPN Brasil).
+  ///
+  /// Uma fonte fora do ar não esconde a outra; só lança erro se as duas
+  /// falharem, para a interface não mostrar "ao vivo" sem conexão.
+  Future<List<MarketFeedItem>> fetchMarketFeed() async {
+    const base = 'https://site.api.espn.com/apis/site/v2/sports/soccer';
+    final results = await Future.wait([
+      _fetchMarketSource('$base/all/news?lang=pt&region=br&limit=50'),
+      _fetchMarketSource('$base/bra.1/news?lang=pt&region=br&limit=30'),
+    ]);
+    if (results.every((items) => items == null)) {
+      throw Exception('Notícias do mercado indisponíveis');
+    }
+    return MarketFeedItem.merge(
+      const [],
+      [for (final items in results) ...?items],
+    );
+  }
+
+  Future<List<MarketFeedItem>?> _fetchMarketSource(String url) async {
     try {
-      final urls = [
-        'https://site.api.espn.com/apis/site/v2/sports/soccer/all/news?lang=pt&region=br&limit=35',
-        'https://site.api.espn.com/apis/site/v2/sports/soccer/bra.1/news?lang=pt&region=br&limit=20',
+      final response = await _client.get(Uri.parse(url)).timeout(_timeout);
+      if (response.statusCode != 200) return null;
+      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      final articles = decoded is Map ? decoded['articles'] : null;
+      if (articles is! List) return null;
+      return [
+        for (final raw in articles) ?MarketFeedItem.fromEspnArticle(raw),
       ];
-      final responses = await Future.wait(
-        urls.map((u) => _client.get(Uri.parse(u)).timeout(_timeout)),
-      );
-
-      final seenHeadlines = <String>{};
-      final transferItems = <TransferNewsItem>[];
-      final otherItems = <TransferNewsItem>[];
-
-      final transferPattern = RegExp(
-        r'transf|neg[oó]c|contrata|empr[eé]st|mercado|renova|acerto|assina|proposta|milh|refor[cç]|venda|compra|sond|janela|rumor|sign|deal',
-        caseSensitive: false,
-      );
-
-      for (final response in responses) {
-        if (response.statusCode != 200) continue;
-        final decoded = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, Object?>;
-        final articles = (decoded['articles'] as List<Object?>?) ?? const [];
-
-        for (final raw in articles) {
-          final a = raw as Map<String, Object?>?;
-          if (a == null) continue;
-          final headline = (a['headline'] as String? ?? '').trim();
-          if (headline.isEmpty || !seenHeadlines.add(headline)) continue;
-
-          final description = (a['description'] as String? ?? '').trim();
-          final published = (a['published'] as String? ?? '');
-          final links = a['links'] as Map<String, Object?>?;
-          final webLink =
-              (links?['web'] as Map<String, Object?>?)?['href'] as String?;
-
-          final isTransfer = transferPattern.hasMatch('$headline $description');
-          final item = TransferNewsItem(
-            headline: headline,
-            description: description.isEmpty
-                ? 'Atualização ao vivo da ESPN Brasil.'
-                : description,
-            publishedLabel: _formatPublishedPtBr(published),
-            source: isTransfer ? 'Mercado da Bola • ESPN' : 'ESPN Brasil',
-            linkUrl: webLink,
-          );
-
-          if (isTransfer) {
-            transferItems.add(item);
-          } else {
-            otherItems.add(item);
-          }
-        }
-      }
-
-      return [...transferItems, ...otherItems].take(18).toList();
     } catch (_) {
-      return const [];
+      return null;
     }
   }
 
@@ -765,10 +738,11 @@ class FootballApiService {
     }
 
     final list = (decoded['response'] as List<Object?>?) ?? const [];
+    final leagues = <String, League>{};
     final clubs = <Club>[];
     final matches = <FootballMatch>[];
 
-    for (final raw in list.take(20)) {
+    for (final raw in list) {
       final item = raw as Map<String, Object?>?;
       if (item == null) continue;
       final fixture = item['fixture'] as Map<String, Object?>? ?? const {};
@@ -779,7 +753,20 @@ class FootballApiService {
 
       final homeMap = teams['home'] as Map<String, Object?>? ?? const {};
       final awayMap = teams['away'] as Map<String, Object?>? ?? const {};
-      final leagueId = _mapApiFootballLeagueId((league['id'] as num?)?.toInt());
+      final apiLeagueId = (league['id'] as num?)?.toInt();
+      // Ligas fora do mapa mantêm o próprio nome (antes viravam "Champions").
+      final leagueId =
+          _mapApiFootballLeagueId(apiLeagueId) ?? 'apif_league_$apiLeagueId';
+      if (leagueId.startsWith('apif_')) {
+        leagues[leagueId] = League(
+          id: leagueId,
+          name: league['name'] as String? ?? 'Futebol Internacional',
+          country: league['country'] as String? ?? 'Mundo',
+          flag: '⚽',
+          accentColor: const Color(0xFF374DF5),
+          season: '${league['season'] ?? ''}',
+        );
+      }
 
       final homeClub = Club(
         id: 'apif_${homeMap['id']}',
@@ -789,7 +776,7 @@ class FootballApiService {
         country: league['country'] as String? ?? 'Internacional',
         primaryColor: const Color(0xFF374DF5),
         secondaryColor: const Color(0xFFFFFFFF),
-        squadValueMillions: 200,
+        squadValueMillions: 0,
       );
       final awayClub = Club(
         id: 'apif_${awayMap['id']}',
@@ -799,7 +786,7 @@ class FootballApiService {
         country: league['country'] as String? ?? 'Internacional',
         primaryColor: const Color(0xFF00C853),
         secondaryColor: const Color(0xFFFFFFFF),
-        squadValueMillions: 180,
+        squadValueMillions: 0,
       );
       clubs
         ..add(homeClub)
@@ -827,7 +814,7 @@ class FootballApiService {
           referee: fixture['referee'] as String? ?? 'Arbitragem oficial',
           homeFormation: '4-3-3',
           awayFormation: '4-2-3-1',
-          momentum: const [30, 45, -20, 35, -40, 50, 20, -15],
+          momentum: const [],
           events: const [],
           stats: const [],
           homeLineup: const [],
@@ -838,11 +825,10 @@ class FootballApiService {
     }
 
     return FootballApiPayload(
-      leagues: const [],
+      leagues: leagues.values.toList(),
       clubs: clubs,
       matches: matches,
       standingsByLeague: const {},
-      news: const [],
       providerLabel: 'API-Football v3',
       syncedDate: DateTime.now(),
     );
@@ -890,7 +876,7 @@ class FootballApiService {
           LineupPlayer(
             name: fullName,
             shirtNumber: jersey,
-            rating: 7.0 + ((jersey % 14) * 0.1),
+            rating: 0,
             x: x,
             y: y,
           ),
@@ -900,8 +886,19 @@ class FootballApiService {
     return result;
   }
 
-  League _resolveLeagueFromSeasonSlug(String slug) {
-    if (slug.contains('premier-league') || slug.contains('eng')) {
+  /// IDs de liga da ESPN, presentes no `uid` do evento (`s:600~l:775~e:...`).
+  /// O slug da temporada não basta: na Champions ele vem só "league-phase".
+  static const Map<String, String> _espnLeagueIds = {
+    '700': 'premier-league-eng',
+    '740': 'laliga',
+    '630': 'brasileiro-serie-a',
+    '775': 'uefa-champions',
+  };
+
+  League _resolveLeague(String uid, String seasonSlug) {
+    final leagueId = RegExp(r'l:(\d+)').firstMatch(uid)?.group(1);
+    final slug = _espnLeagueIds[leagueId] ?? seasonSlug;
+    if (slug == 'premier-league-eng' || slug.contains('english-premier-league')) {
       return const League(
         id: 'epl',
         name: 'Premier League',
@@ -911,7 +908,7 @@ class FootballApiService {
         season: '2026/27',
       );
     }
-    if (slug.contains('laliga') || slug.contains('spanish')) {
+    if (slug.endsWith('laliga') || slug.endsWith('spanish-primera-division')) {
       return const League(
         id: 'laliga',
         name: 'LaLiga EA Sports',
@@ -921,7 +918,7 @@ class FootballApiService {
         season: '2026/27',
       );
     }
-    if (slug.contains('brasil') || slug.contains('serie-a-brazil')) {
+    if (slug.contains('brasileiro-serie-a')) {
       return const League(
         id: 'bra',
         name: 'Brasileirão Betano',
@@ -931,7 +928,7 @@ class FootballApiService {
         season: '2026',
       );
     }
-    if (slug.contains('italian') || slug.contains('serie-a')) {
+    if (slug.contains('italian-serie-a')) {
       return const League(
         id: 'seriea',
         name: 'Serie A Enilive',
@@ -941,7 +938,7 @@ class FootballApiService {
         season: '2026/27',
       );
     }
-    if (slug.contains('german') || slug.contains('bundesliga')) {
+    if (slug.contains('german-bundesliga')) {
       return const League(
         id: 'bundesliga',
         name: 'Bundesliga',
@@ -951,7 +948,8 @@ class FootballApiService {
         season: '2026/27',
       );
     }
-    if (slug.contains('portuguese') || slug.contains('primeira-liga')) {
+    if (slug.contains('portuguese-primeira-liga') ||
+        slug.contains('portuguese-liga')) {
       return const League(
         id: 'primeira',
         name: 'Liga Portugal',
@@ -961,7 +959,7 @@ class FootballApiService {
         season: '2026/27',
       );
     }
-    if (slug.contains('champions')) {
+    if (slug.contains('uefa-champions')) {
       return const League(
         id: 'ucl',
         name: 'UEFA Champions League',
@@ -981,14 +979,17 @@ class FootballApiService {
         season: '2026/27',
       );
     }
-    final cleanId = slug.replaceAll(RegExp(r'[^a-z0-9]'), '_');
+    final cleanId = leagueId == null
+        ? slug.replaceAll(RegExp(r'[^a-z0-9]'), '_')
+        : 'espn_league_$leagueId';
     final prettyName = slug
         .replaceAll(RegExp(r'^\d{4}(-\d{2})?-'), '')
         .replaceAll('-', ' ')
         .trim();
     return League(
       id: cleanId.isEmpty ? 'world' : cleanId,
-      name: prettyName.isEmpty
+      // Sem o ano, o slug é só a fase ("league-phase"), não a competição.
+      name: prettyName.isEmpty || !RegExp(r'^\d{4}').hasMatch(slug)
           ? 'Futebol Internacional'
           : prettyName[0].toUpperCase() + prettyName.substring(1),
       country: 'Mundo',
@@ -1016,7 +1017,7 @@ class FootballApiService {
       country: leagueId == 'bra' ? 'Brasil' : 'Internacional',
       primaryColor: _parseHexColor(colorHex, const Color(0xFF2563EB)),
       secondaryColor: _parseHexColor(altHex, const Color(0xFFE2E8F0)),
-      squadValueMillions: leagueId == 'bra' ? 145 : 480,
+      squadValueMillions: 0,
     );
   }
 
@@ -1084,28 +1085,14 @@ class FootballApiService {
     return '$h:$m';
   }
 
-  String _formatPublishedPtBr(String iso) {
-    final dt = DateTime.tryParse(iso)?.toLocal();
-    if (dt == null) return 'Hoje';
-    final now = DateTime.now();
-    final hh = dt.hour.toString().padLeft(2, '0');
-    final mm = dt.minute.toString().padLeft(2, '0');
-    if (dt.year == now.year && dt.month == now.month && dt.day == now.day) {
-      return 'Hoje $hh:$mm';
-    }
-    final dd = dt.day.toString().padLeft(2, '0');
-    final mo = dt.month.toString().padLeft(2, '0');
-    return '$dd/$mo $hh:$mm';
-  }
-
-  String _mapApiFootballLeagueId(int? apiLeagueId) => switch (apiLeagueId) {
+  String? _mapApiFootballLeagueId(int? apiLeagueId) => switch (apiLeagueId) {
     71 => 'bra',
     39 => 'epl',
     140 => 'laliga',
     2 => 'ucl',
     135 => 'seriea',
     78 => 'bundesliga',
-    _ => 'ucl',
+    _ => null,
   };
 
   String _abbrev(String name) {

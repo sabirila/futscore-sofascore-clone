@@ -302,14 +302,29 @@ void main() {
 
     expect(vm.isApiConnected, isTrue);
     expect(vm.allMatches.any((m) => m.id == 'espn_999001'), isTrue);
-    expect(vm.liveNews.length, 1);
-    expect(vm.liveNews.first.headline, contains('Janela europeia'));
+    expect(vm.allMatches.first.momentum, isEmpty);
+
+    await vm.refreshMarket();
+    expect(vm.marketFeed.length, 1);
+    expect(vm.marketFeed.first.headline, contains('Janela europeia'));
+    expect(vm.marketFailed, isFalse);
 
     await vm.loadMatchDetails('espn_999001');
     final enriched = vm.allMatches.firstWhere((m) => m.id == 'espn_999001');
     expect(enriched.events.length, 1);
     expect(enriched.events.first.playerName, 'Mohamed Salah');
     expect(enriched.homeLineup.length, 1);
+    expect(enriched.homeLineup.first.rating, 0);
+
+    // A atualização automática do placar não apaga os detalhes carregados.
+    await vm.syncFromApi(includeStandings: false);
+    final resynced = vm.matchById('espn_999001')!;
+    expect(resynced.events.length, 1);
+    expect(resynced.homeLineup.length, 1);
+
+    // "+1 minuto" só vale para a demonstração.
+    vm.advanceLiveClock();
+    expect(vm.matchById('espn_999001')!.minute, resynced.minute);
 
     await vm.searchGlobalPlayers('Vinicius');
     expect(vm.globalPlayerResults.length, 1);

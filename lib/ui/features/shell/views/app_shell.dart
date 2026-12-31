@@ -25,14 +25,37 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
+  AppLifecycleListener? _lifecycle;
+
   @override
   void initState() {
     super.initState();
     if (widget.autoSyncOnStart) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        widget.viewModel.syncFromApi();
+        if (mounted) widget.viewModel.setForeground(true);
       });
+      _lifecycle = AppLifecycleListener(
+        onStateChange: (state) {
+          switch (state) {
+            case AppLifecycleState.resumed:
+              widget.viewModel.setForeground(true);
+            case AppLifecycleState.hidden ||
+                AppLifecycleState.paused ||
+                AppLifecycleState.detached:
+              widget.viewModel.setForeground(false);
+            case AppLifecycleState.inactive:
+              break; // Ex.: cortina de notificações aberta sobre o app.
+          }
+        },
+      );
     }
+  }
+
+  @override
+  void dispose() {
+    _lifecycle?.dispose();
+    if (widget.autoSyncOnStart) widget.viewModel.setForeground(false);
+    super.dispose();
   }
 
   void _openMatch(BuildContext context, FootballMatch match) {
@@ -116,7 +139,7 @@ class _AppShellState extends State<AppShell> {
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
-                          vm.isApiConnected ? 'ONLINE' : 'FALLBACK',
+                          vm.isApiConnected ? 'ONLINE' : 'OFFLINE',
                           style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.w900,
@@ -284,8 +307,8 @@ class _AppShellState extends State<AppShell> {
                         viewModel.isSyncing
                             ? 'Sincronizando API...'
                             : viewModel.isApiConnected
-                                ? 'API Conectada • Ao vivo'
-                                : 'Placar ao vivo • Mercado & Valores',
+                                ? 'Conectado • Ao vivo'
+                                : 'Sem conexão • Dados de demonstração',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -402,28 +425,32 @@ class _AppShellState extends State<AppShell> {
             selectedIndex: tabIndex,
             onDestinationSelected: viewModel.setTab,
             height: 66,
-            destinations: const [
-              NavigationDestination(
+            destinations: [
+              const NavigationDestination(
                 icon: Icon(Icons.scoreboard_outlined),
                 selectedIcon: Icon(Icons.scoreboard_rounded),
                 label: 'Jogos',
               ),
               NavigationDestination(
-                icon: Icon(Icons.swap_horiz_outlined),
-                selectedIcon: Icon(Icons.swap_horiz_rounded),
+                icon: Badge(
+                  isLabelVisible: viewModel.unseenMarketCount > 0,
+                  label: Text('${viewModel.unseenMarketCount}'),
+                  child: const Icon(Icons.swap_horiz_outlined),
+                ),
+                selectedIcon: const Icon(Icons.swap_horiz_rounded),
                 label: 'Mercado',
               ),
-              NavigationDestination(
+              const NavigationDestination(
                 icon: Icon(Icons.trending_up_outlined),
                 selectedIcon: Icon(Icons.trending_up_rounded),
                 label: 'Valores',
               ),
-              NavigationDestination(
+              const NavigationDestination(
                 icon: Icon(Icons.emoji_events_outlined),
                 selectedIcon: Icon(Icons.emoji_events_rounded),
                 label: 'Ligas',
               ),
-              NavigationDestination(
+              const NavigationDestination(
                 icon: Icon(Icons.star_outline_rounded),
                 selectedIcon: Icon(Icons.star_rounded),
                 label: 'Favoritos',

@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:sofascore_clone/data/repositories/football_repository.dart';
 import 'package:sofascore_clone/data/services/football_api_service.dart';
 import 'package:sofascore_clone/domain/models/football_models.dart';
+import 'package:sofascore_clone/domain/models/market_feed.dart';
+import 'package:sofascore_clone/domain/services/live_poller.dart';
 
 enum MarketSortMode { valueDesc, growthDesc, dropDesc, ratingDesc }
 
@@ -32,6 +34,48 @@ class AppViewModel extends ChangeNotifier {
   String _apiFootballKey;
   String get apiFootballKey => _apiFootballKey;
 
+  // Tempo real: mercado e placar têm ritmos independentes.
+  static const marketInterval = Duration(seconds: 60);
+
+  late final LivePoller _marketPoller = LivePoller(
+    task: _pollMarket,
+    interval: () => marketInterval,
+  );
+  late final LivePoller _scorePoller = LivePoller(
+    task: _pollScores,
+    interval: _scoreInterval,
+  );
+
+  bool _isDisposed = false;
+  bool _isInForeground = false;
+  bool _realtimeEnabled = true;
+
+  /// Preferência do usuário (botão pausar/retomar).
+  bool get realtimeEnabled => _realtimeEnabled;
+  bool get isRealtimeActive => _marketPoller.isActive;
+
+  DateTime? _marketUpdatedAt;
+  DateTime? get marketUpdatedAt => _marketUpdatedAt;
+
+  bool _marketFailed = false;
+  bool get marketFailed => _marketFailed;
+
+  bool _isRefreshingMarket = false;
+  bool get isRefreshingMarket => _isRefreshingMarket;
+
+  int _unseenMarketCount = 0;
+  int get unseenMarketCount => _unseenMarketCount;
+
+  MarketMoveKind? _marketKindFilter;
+  MarketMoveKind? get marketKindFilter => _marketKindFilter;
+
+  List<MarketFeedItem> get marketFeed => _repository.getMarketFeed();
+  List<MarketFeedItem> get filteredMarketFeed => _marketKindFilter == null
+      ? marketFeed
+      : marketFeed.where((i) => i.kind == _marketKindFilter).toList();
+
+  bool _syncRequested = false;
+  bool _syncWithStandings = false;
   bool _isSyncing = false;
   bool get isSyncing => _isSyncing;
 
@@ -104,7 +148,6 @@ class AppViewModel extends ChangeNotifier {
   List<Player> get allPlayers => _repository.getPlayers();
   List<FootballMatch> get allMatches => _repository.getMatches();
   List<TransferDeal> get allTransfers => _repository.getTransfers();
-  List<TransferNewsItem> get liveNews => _repository.getLiveNews();
   bool get hasRemoteMatches => _repository.hasRemoteMatches;
 
   Club clubById(String id) => _repository.getClubById(id);
@@ -212,7 +255,95 @@ class AppViewModel extends ChangeNotifier {
   // API Commands
   void setApiProviderMode(ApiProviderMode mode) {
     _apiProviderMode = mode;
+    _applyRealtimeState();
     notifyListeners();
+  }
+
+  // Tempo real
+
+  /// Chamado quando o app abre/volta (`true`) ou vai para segundo plano
+  /// (`false`), para não gastar bateria e dados com a tela apagada.
+  void setForeground(bool value) {
+    if (_isInForeground == value) return;
+    _isInForeground = value;
+    _applyRealtimeState();
+  }
+
+  void toggleRealtime() {
+    _realtimeEnabled = !_realtimeEnabled;
+    _applyRealtimeState();
+    notifyListeners();
+  }
+
+  void _applyRealtimeState() {
+    final shouldRun = _isInForeground &&
+        _realtimeEnabled &&
+        _apiProviderMode != ApiProviderMode.offlineOnly;
+    if (shouldRun) {
+      _marketPoller.start();
+      _scorePoller.start();
+    } else {
+      _marketPoller.stop();
+      _scorePoller.stop();
+    }
+  }
+
+  Duration _scoreInterval() {
+    // A chave gratuita da API-Football permite só 100 consultas por dia.
+    if (_apiProviderMode == ApiProviderMode.apiFootballV3) {
+      return const Duration(minutes: 15);
+    }
+    return hasRemoteMatches && liveMatchesCount > 0
+        ? const Duration(seconds: 30)
+        : const Duration(minutes: 5);
+  }
+
+  Future<bool> _pollScores() async {
+    if (_selectedDayOffset == 0) _selectedDate = DateTime.now();
+    // A classificação muda pouco: só é buscada até a primeira sincronização.
+    await syncFromApi(includeStandings: !_isApiConnected);
+    return _isApiConnected;
+  }
+
+  Future<bool> _pollMarket() async {
+    _isRefreshingMarket = true;
+    _notify();
+    try {
+      final isFirstLoad = marketFeed.isEmpty;
+      final added = await _repository.refreshMarketFeed();
+      if (!isFirstLoad && _selectedTabIndex != 1) _unseenMarketCount += added;
+      _marketUpdatedAt = DateTime.now();
+      _marketFailed = false;
+      return true;
+    } catch (_) {
+      _marketFailed = true;
+      return false;
+    } finally {
+      _isRefreshingMarket = false;
+      _notify();
+    }
+  }
+
+  Future<void> refreshMarket() async {
+    if (_apiProviderMode == ApiProviderMode.offlineOnly) return;
+    await _marketPoller.runNow();
+  }
+
+  void setMarketKindFilter(MarketMoveKind? kind) {
+    _marketKindFilter = kind;
+    notifyListeners();
+  }
+
+  void _notify() {
+    if (!_isDisposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    _marketPoller.stop();
+    _scorePoller.stop();
+    super.dispose();
   }
 
   void setApiFootballKey(String key) {
@@ -220,17 +351,36 @@ class AppViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> syncFromApi({bool includeStandingsAndNews = true}) async {
-    if (_isSyncing) return;
+  Future<void> syncFromApi({bool includeStandings = true}) async {
+    _syncWithStandings = _syncWithStandings || includeStandings;
+    if (_isSyncing) {
+      // Trocar de dia durante uma sincronização não pode ser ignorado.
+      _syncRequested = true;
+      return;
+    }
     _isSyncing = true;
+    try {
+      do {
+        _syncRequested = false;
+        final withStandings = _syncWithStandings;
+        _syncWithStandings = false;
+        await _syncOnce(withStandings);
+      } while (_syncRequested && !_isDisposed);
+    } finally {
+      _isSyncing = false;
+      _notify();
+    }
+  }
+
+  Future<void> _syncOnce(bool includeStandings) async {
     _apiStatusMessage = 'Atualizando jogos reais de $formattedSelectedDate...';
-    notifyListeners();
+    _notify();
 
     try {
       final result = await _repository.syncFromApi(
         mode: _apiProviderMode,
         targetDate: _selectedDate,
-        includeStandingsAndNews: includeStandingsAndNews,
+        includeStandings: includeStandings,
         apiFootballKey: _apiFootballKey,
       );
       _isApiConnected = _apiProviderMode != ApiProviderMode.offlineOnly;
@@ -238,22 +388,21 @@ class AppViewModel extends ChangeNotifier {
     } catch (e) {
       _isApiConnected = false;
       _apiStatusMessage =
-          'Offline (fallback): ${e.toString().replaceFirst('Exception: ', '')}';
-    } finally {
-      _isSyncing = false;
-      notifyListeners();
+          'Sem conexão: ${e.toString().replaceFirst('Exception: ', '')}';
     }
   }
 
-  Future<void> loadMatchDetails(String matchId) async {
+  Future<void> loadMatchDetails(String matchId, {bool silent = false}) async {
     if (!matchId.startsWith('espn_')) return;
-    _isLoadingMatchSummary = true;
-    notifyListeners();
+    if (!silent) {
+      _isLoadingMatchSummary = true;
+      notifyListeners();
+    }
     try {
       await _repository.loadMatchSummary(matchId);
     } finally {
-      _isLoadingMatchSummary = false;
-      notifyListeners();
+      if (!silent) _isLoadingMatchSummary = false;
+      _notify();
     }
   }
 
@@ -278,31 +427,31 @@ class AppViewModel extends ChangeNotifier {
   void setTab(int index) {
     if (_selectedTabIndex == index) return;
     _selectedTabIndex = index;
+    if (index == 1) _unseenMarketCount = 0;
     notifyListeners();
   }
 
   void setDayOffset(int offset) {
     _selectedDayOffset = offset;
     final now = DateTime.now();
-    _selectedDate = DateTime(now.year, now.month, now.day)
-        .add(Duration(days: offset));
+    _selectedDate = DateTime(now.year, now.month, now.day + offset);
     _onlyLiveMatches = false;
     notifyListeners();
-    if (_apiProviderMode == ApiProviderMode.espnPublic && _isApiConnected) {
-      syncFromApi(includeStandingsAndNews: false);
+    if (_apiProviderMode == ApiProviderMode.espnPublic) {
+      syncFromApi(includeStandings: false);
     }
   }
 
   void setCustomDate(DateTime date) {
     final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final chosen = DateTime(date.year, date.month, date.day);
-    _selectedDate = chosen;
+    final today = DateTime.utc(now.year, now.month, now.day);
+    final chosen = DateTime.utc(date.year, date.month, date.day);
+    _selectedDate = DateTime(date.year, date.month, date.day);
     _selectedDayOffset = chosen.difference(today).inDays;
     _onlyLiveMatches = false;
     notifyListeners();
     if (_apiProviderMode == ApiProviderMode.espnPublic) {
-      syncFromApi(includeStandingsAndNews: false);
+      syncFromApi(includeStandings: false);
     }
   }
 

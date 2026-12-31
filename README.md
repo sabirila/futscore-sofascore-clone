@@ -4,9 +4,10 @@ Aplicativo Android desenvolvido em **Flutter (Dart)** inspirado no **SofaScore**
 
 ## Funcionalidades
 
+- **Mercado em tempo real:** notícias da ESPN Brasil a cada 60 s, com clubes, valor citado, filtros e selo de novidades. Pausa em segundo plano.
 - **Jogos ao Vivo (estilo SofaScore):** filtro `AO VIVO`, seletor de dias (*Ontem / Hoje / Amanhã*), busca por time/competição e avanço de relógio ao vivo.
 - **Detalhes da Partida:** gráfico de **Attack Momentum**, estatísticas comparativas (`xG`, posse, finalizações, escanteios), linha do tempo de eventos, **campo tático com escalações e notas SofaScore clicáveis** e H2H de valor dos elencos.
-- **Central de Transferências:** resumo da janela em €, filtros (*Confirmada*, *Rumor*, *Empréstimo*, *Livre*), termômetro de probabilidade (%) para rumores, alerta de taxa vs. valor de mercado, **plantão ao vivo via API** e simulador de transferências.
+- **Central de Transferências:** resumo da janela em €, filtros (*Confirmada*, *Rumor*, *Empréstimo*, *Livre*), termômetro de probabilidade (%) para rumores, alerta de taxa vs. valor de mercado e simulador de transferências (base de demonstração).
 - **Ranking & Evolução de Valor de Mercado:** ranking global e do Brasileirão com *sparklines*, comparador lado a lado com **Pentágono de Atributos SofaScore** (ATA, TEC, TAT, DEF, CRI) e gráfico interativo histórico no perfil do jogador.
 - **Ligas & Favoritos:** tabelas de classificação com sequência de forma (`V/E/D`), valor dos elencos e monitoramento de atletas, jogos e clubes favoritos.
 
@@ -26,6 +27,8 @@ O aplicativo integra **APIs gratuitas e atualizadas para o dia atual**, configur
      ```bash
      flutter run --dart-define=API_FOOTBALL_KEY=SUA_CHAVE_AQUI
      ```
+
+> Os valores de mercado dos jogadores e a lista de negócios são uma base local de demonstração, sem atualização. Veja [AUDITORIA.md](AUDITORIA.md).
 
 ## Como Rodar e Compilar APK Android
 
@@ -54,7 +57,8 @@ lib/
 │   ├── repositories/   # FootballRepository (merge API ao vivo + base local)
 │   └── services/       # FootballApiService (HTTP) + MockFootballData
 ├── domain/
-│   └── models/         # Modelos imutáveis (Match, Player, TransferDeal, Club, StandingRow)
+│   ├── models/         # Modelos imutáveis (Match, Player, Club...) e MarketFeedItem
+│   └── services/       # LivePoller (atualização periódica)
 └── ui/
     ├── core/           # Tema escuro SofaScore, badges e gráficos CustomPainter
     └── features/       # Matches, Transfers, MarketValue, Leagues, Favorites, Players, Shell

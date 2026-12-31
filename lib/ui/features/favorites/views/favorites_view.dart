@@ -224,7 +224,7 @@ class FavoritesView extends StatelessWidget {
                                 color: SofaColors.textPrimary,
                               ),
                             ),
-                            Text(
+                            if (club.squadValueMillions > 0) Text(
                               SofaColors.formatEuroMillions(
                                 club.squadValueMillions,
                               ),

@@ -207,7 +207,7 @@ class LeaguesView extends StatelessWidget {
                                             color: SofaColors.textPrimary,
                                           ),
                                         ),
-                                        Text(
+                                        if (club.squadValueMillions > 0) Text(
                                           'Elenco ${SofaColors.formatEuroMillions(club.squadValueMillions)}',
                                           style: const TextStyle(
                                             fontSize: 10,

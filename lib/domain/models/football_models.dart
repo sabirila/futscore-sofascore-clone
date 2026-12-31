@@ -51,6 +51,7 @@ class Club {
   final String country;
   final Color primaryColor;
   final Color secondaryColor;
+  /// 0 = valor desconhecido (clubes vindos das APIs, que não o informam).
   final double squadValueMillions;
 }
 
@@ -287,6 +288,7 @@ class LineupPlayer {
 
   final String name;
   final int shirtNumber;
+  /// 0 = nota indisponível.
   final double rating;
   final double x; // 0.0 (left) .. 1.0 (right)
   final double y; // 0.0 (top) .. 1.0 (bottom)
@@ -347,6 +349,40 @@ class FootballMatch {
 
   bool get isLive =>
       status == MatchStatus.live || status == MatchStatus.halftime;
+
+  FootballMatch copyWith({
+    MatchStatus? status,
+    int? minute,
+    String? homeFormation,
+    String? awayFormation,
+    List<MatchEvent>? events,
+    List<MatchStatItem>? stats,
+    List<LineupPlayer>? homeLineup,
+    List<LineupPlayer>? awayLineup,
+  }) => FootballMatch(
+    id: id,
+    leagueId: leagueId,
+    roundLabel: roundLabel,
+    dayOffset: dayOffset,
+    kickoffTime: kickoffTime,
+    status: status ?? this.status,
+    minute: minute ?? this.minute,
+    homeClubId: homeClubId,
+    awayClubId: awayClubId,
+    homeScore: homeScore,
+    awayScore: awayScore,
+    stadium: stadium,
+    referee: referee,
+    homeFormation: homeFormation ?? this.homeFormation,
+    awayFormation: awayFormation ?? this.awayFormation,
+    momentum: momentum,
+    events: events ?? this.events,
+    stats: stats ?? this.stats,
+    homeLineup: homeLineup ?? this.homeLineup,
+    awayLineup: awayLineup ?? this.awayLineup,
+    h2hSummary: h2hSummary,
+    mvpPlayerId: mvpPlayerId,
+  );
 }
 
 @immutable
@@ -386,21 +422,3 @@ extension ApiProviderModeX on ApiProviderMode {
     ApiProviderMode.offlineOnly => 'Apenas Base Offline',
   };
 }
-
-@immutable
-class TransferNewsItem {
-  const TransferNewsItem({
-    required this.headline,
-    required this.description,
-    required this.publishedLabel,
-    required this.source,
-    this.linkUrl,
-  });
-
-  final String headline;
-  final String description;
-  final String publishedLabel;
-  final String source;
-  final String? linkUrl;
-}
-

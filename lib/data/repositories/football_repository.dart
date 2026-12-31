@@ -1,6 +1,8 @@
 import 'package:sofascore_clone/data/services/football_api_service.dart';
 import 'package:sofascore_clone/data/services/mock_football_data.dart';
 import 'package:sofascore_clone/domain/models/football_models.dart';
+import 'package:sofascore_clone/domain/models/market_feed.dart';
+import 'package:material_ui/material_ui.dart' show Color;
 
 class FootballRepository {
   FootballRepository({FootballApiService? apiService})
@@ -31,18 +33,40 @@ class FootballRepository {
   final Map<String, FootballMatch> _matchArchive = {
     for (final m in MockFootballData.matches) m.id: m,
   };
-  List<TransferNewsItem> _liveNews = const [];
+  List<MarketFeedItem> _marketFeed = const [];
   bool _hasRemoteMatches = false;
+  DateTime? _loadedDate;
 
   bool get hasRemoteMatches => _hasRemoteMatches;
 
   List<League> getLeagues() => List.unmodifiable(_leagues.values);
 
-  League getLeagueById(String id) => _leagues[id] ?? _leagues.values.first;
+  // ID desconhecido devolve um registro neutro, nunca outro clube ou liga.
+  League getLeagueById(String id) =>
+      _leagues[id] ??
+      League(
+        id: id,
+        name: 'Outra competição',
+        country: 'Mundo',
+        flag: '⚽',
+        accentColor: const Color(0xFF374DF5),
+        season: '',
+      );
 
   List<Club> getClubs() => List.unmodifiable(_clubs.values);
 
-  Club getClubById(String id) => _clubs[id] ?? _clubs.values.first;
+  Club getClubById(String id) =>
+      _clubs[id] ??
+      Club(
+        id: id,
+        name: 'Clube não identificado',
+        shortName: '?',
+        leagueId: '',
+        country: '',
+        primaryColor: const Color(0xFF64748B),
+        secondaryColor: const Color(0xFFE2E8F0),
+        squadValueMillions: 0,
+      );
 
   List<Player> getPlayers() => List.unmodifiable(_players.values);
 
@@ -68,7 +92,17 @@ class FootballRepository {
     return result;
   }
 
-  List<TransferNewsItem> getLiveNews() => List.unmodifiable(_liveNews);
+  List<MarketFeedItem> getMarketFeed() => List.unmodifiable(_marketFeed);
+
+  /// Busca as notícias do mercado e devolve quantas são novas.
+  Future<int> refreshMarketFeed() async =>
+      _mergeMarketFeed(await _apiService.fetchMarketFeed());
+
+  int _mergeMarketFeed(List<MarketFeedItem> incoming) {
+    final known = {for (final item in _marketFeed) item.id};
+    _marketFeed = MarketFeedItem.merge(_marketFeed, incoming);
+    return _marketFeed.where((item) => !known.contains(item.id)).length;
+  }
 
   List<StandingRow> getStandingsForLeague(String leagueId) =>
       List.unmodifiable(_standingsByLeague[leagueId] ?? const []);
@@ -77,41 +111,46 @@ class FootballRepository {
     _transfers.insert(0, deal);
   }
 
-  /// Syncs REAL current-day matches, standings, and PT-BR football/transfer
-  /// news from the selected API. Replaces mock matches when online so data is
+  /// Syncs REAL current-day matches and standings from the selected API. Replaces mock matches when online so data is
   /// 100% up-to-date for the requested date, while preserving archived matches
   /// so Favorites and open MatchDetail screens never break.
   Future<String> syncFromApi({
     required ApiProviderMode mode,
     DateTime? targetDate,
-    bool includeStandingsAndNews = true,
+    bool includeStandings = true,
     String? apiFootballKey,
   }) async {
     if (mode == ApiProviderMode.offlineOnly) {
-      _hasRemoteMatches = false;
-      _matches
-        ..clear()
-        ..addAll(MockFootballData.matches);
+      _showLocalMatches();
       return 'Modo offline ativo (base local)';
     }
 
-    final FootballApiPayload payload = switch (mode) {
-      ApiProviderMode.espnPublic => await _apiService.fetchFromEspnPublic(
+    final date = targetDate ?? DateTime.now();
+    final FootballApiPayload payload;
+    try {
+      payload = switch (mode) {
+        ApiProviderMode.espnPublic => await _apiService.fetchFromEspnPublic(
           targetDate: targetDate,
-          includeStandingsAndNews: includeStandingsAndNews,
+          includeStandings: includeStandings,
         ),
-      ApiProviderMode.apiFootballV3 =>
-        await _apiService.fetchFromApiFootballV3(apiFootballKey ?? ''),
-      ApiProviderMode.offlineOnly => FootballApiPayload(
+        ApiProviderMode.apiFootballV3 =>
+          await _apiService.fetchFromApiFootballV3(apiFootballKey ?? ''),
+        ApiProviderMode.offlineOnly => FootballApiPayload(
           leagues: const [],
           clubs: const [],
           matches: const [],
           standingsByLeague: const {},
-          news: const [],
           providerLabel: 'Offline',
           syncedDate: DateTime.now(),
         ),
-    };
+      };
+    } catch (_) {
+      // Sem conexão, mantém o que já foi carregado do mesmo dia; de outro
+      // dia, volta à base local para não exibir jogos na data errada.
+      final loaded = _loadedDate;
+      if (loaded == null || !_isSameDay(loaded, date)) _showLocalMatches();
+      rethrow;
+    }
 
     for (final league in payload.leagues) {
       _leagues[league.id] = league;
@@ -121,14 +160,13 @@ class FootballRepository {
       _clubs[club.id] = club;
     }
 
-    if (payload.matches.isNotEmpty || mode == ApiProviderMode.espnPublic) {
-      _hasRemoteMatches = true;
-      for (final m in payload.matches) {
-        _matchArchive[m.id] = m;
-      }
-      _matches
-        ..clear()
-        ..addAll(payload.matches);
+    _hasRemoteMatches = true;
+    _loadedDate = date;
+    _matches
+      ..clear()
+      ..addAll(payload.matches.map(_keepLoadedDetails));
+    for (final m in _matches) {
+      _matchArchive[m.id] = m;
     }
 
     for (final entry in payload.standingsByLeague.entries) {
@@ -137,54 +175,59 @@ class FootballRepository {
       }
     }
 
-    if (payload.news.isNotEmpty) {
-      _liveNews = payload.news;
-    }
-
     final now = DateTime.now();
     final hh = now.hour.toString().padLeft(2, '0');
     final mm = now.minute.toString().padLeft(2, '0');
-    return '${payload.providerLabel} ($hh:$mm): ${payload.matches.length} jogos reais • ${_liveNews.length} notícias';
+    return '${payload.providerLabel} ($hh:$mm): ${payload.matches.length} jogos reais';
+  }
+
+  void _showLocalMatches() {
+    _hasRemoteMatches = false;
+    _loadedDate = null;
+    _matches
+      ..clear()
+      ..addAll(MockFootballData.matches);
+  }
+
+  static bool _isSameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+
+  /// O placar geral não traz gols, estatísticas nem escalações; sem isto, cada
+  /// atualização automática apagaria os detalhes de uma partida já aberta.
+  FootballMatch _keepLoadedDetails(FootballMatch fresh) {
+    final old = _matchArchive[fresh.id];
+    if (old == null) return fresh;
+    return fresh.copyWith(
+      events: fresh.events.isEmpty ? old.events : null,
+      stats: fresh.stats.length < old.stats.length ? old.stats : null,
+      homeLineup: fresh.homeLineup.isEmpty ? old.homeLineup : null,
+      awayLineup: fresh.awayLineup.isEmpty ? old.awayLineup : null,
+      homeFormation: fresh.homeLineup.isEmpty ? old.homeFormation : null,
+      awayFormation: fresh.awayLineup.isEmpty ? old.awayFormation : null,
+    );
   }
 
   /// Loads live match events, boxscore statistics, and starting 11 lineups
   /// on demand from ESPN's unified summary endpoint.
   Future<bool> loadMatchSummary(String matchId) async {
     if (!matchId.startsWith('espn_')) return false;
-    final idx = _matches.indexWhere((m) => m.id == matchId);
-    final existing = idx != -1 ? _matches[idx] : _matchArchive[matchId];
-    if (existing == null) return false;
+    if (getMatchById(matchId) == null) return false;
 
     final summary = await _apiService.fetchEspnMatchSummary(matchId);
     if (summary == null) return false;
 
-    final updated = FootballMatch(
-      id: existing.id,
-      leagueId: existing.leagueId,
-      roundLabel: existing.roundLabel,
-      dayOffset: existing.dayOffset,
-      kickoffTime: existing.kickoffTime,
-      status: existing.status,
-      minute: existing.minute,
-      homeClubId: existing.homeClubId,
-      awayClubId: existing.awayClubId,
-      homeScore: existing.homeScore,
-      awayScore: existing.awayScore,
-      stadium: existing.stadium,
-      referee: existing.referee,
+    // Lido depois da resposta: o placar pode ter mudado durante a espera.
+    final idx = _matches.indexWhere((m) => m.id == matchId);
+    final existing = idx != -1 ? _matches[idx] : _matchArchive[matchId];
+    if (existing == null) return false;
+
+    final updated = existing.copyWith(
       homeFormation: summary.homeFormation,
       awayFormation: summary.awayFormation,
-      momentum: existing.momentum,
-      events: summary.events.isNotEmpty ? summary.events : existing.events,
-      stats: summary.stats.isNotEmpty ? summary.stats : existing.stats,
-      homeLineup: summary.homeLineup.isNotEmpty
-          ? summary.homeLineup
-          : existing.homeLineup,
-      awayLineup: summary.awayLineup.isNotEmpty
-          ? summary.awayLineup
-          : existing.awayLineup,
-      h2hSummary: existing.h2hSummary,
-      mvpPlayerId: existing.mvpPlayerId,
+      events: summary.events.isNotEmpty ? summary.events : null,
+      stats: summary.stats.isNotEmpty ? summary.stats : null,
+      homeLineup: summary.homeLineup.isNotEmpty ? summary.homeLineup : null,
+      awayLineup: summary.awayLineup.isNotEmpty ? summary.awayLineup : null,
     );
     _matchArchive[matchId] = updated;
     if (idx != -1) {
@@ -198,35 +241,16 @@ class FootballRepository {
     return _apiService.searchGlobalPlayers(query);
   }
 
-  /// Advances live matches by 1 minute for interactive live-score simulation.
+  /// Avança 1 minuto apenas nos jogos de demonstração; nunca nos reais.
   void tickLiveMatches() {
+    if (_hasRemoteMatches) return;
     for (var i = 0; i < _matches.length; i++) {
       final m = _matches[i];
       if (m.status == MatchStatus.live && m.minute < 90) {
         final nextMinute = m.minute + 1;
-        _matches[i] = FootballMatch(
-          id: m.id,
-          leagueId: m.leagueId,
-          roundLabel: m.roundLabel,
-          dayOffset: m.dayOffset,
-          kickoffTime: m.kickoffTime,
+        _matches[i] = m.copyWith(
           status: nextMinute >= 90 ? MatchStatus.finished : MatchStatus.live,
           minute: nextMinute,
-          homeClubId: m.homeClubId,
-          awayClubId: m.awayClubId,
-          homeScore: m.homeScore,
-          awayScore: m.awayScore,
-          stadium: m.stadium,
-          referee: m.referee,
-          homeFormation: m.homeFormation,
-          awayFormation: m.awayFormation,
-          momentum: m.momentum,
-          events: m.events,
-          stats: m.stats,
-          homeLineup: m.homeLineup,
-          awayLineup: m.awayLineup,
-          h2hSummary: m.h2hSummary,
-          mvpPlayerId: m.mvpPlayerId,
         );
       }
     }

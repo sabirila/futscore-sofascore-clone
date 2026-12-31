@@ -728,7 +728,7 @@ class TacticalPitchView extends StatelessWidget {
                     ),
                   ),
                 ),
-                Positioned(
+                if (p.rating > 0) Positioned(
                   right: -12,
                   top: -6,
                   child: Container(
