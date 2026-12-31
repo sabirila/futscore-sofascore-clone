@@ -1,0 +1,212 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:sofascore_clone/data/repositories/football_repository.dart';
+import 'package:sofascore_clone/data/services/football_api_service.dart';
+import 'package:sofascore_clone/domain/models/football_models.dart';
+import 'package:sofascore_clone/main.dart';
+import 'package:sofascore_clone/ui/features/shell/view_models/app_view_model.dart';
+
+void main() {
+  AppViewModel createVm({FootballApiService? apiService}) => AppViewModel(
+    repository: FootballRepository(apiService: apiService),
+  );
+
+  testWidgets('Navega pelas 5 abas principais estilo SofaScore', (tester) async {
+    await tester.pumpWidget(
+      FutScoreApp(viewModel: createVm(), autoSyncOnStart: false),
+    );
+
+    // Aba 1: Jogos
+    expect(find.text('FutScore'), findsOneWidget);
+    expect(find.text('Real Madrid'), findsOneWidget);
+
+    // Aba 2: Transferências (Mercado)
+    await tester.tap(find.text('Mercado'));
+    await tester.pumpAndSettle();
+    expect(find.text('CENTRAL DE TRANSFERÊNCIAS'), findsOneWidget);
+
+    // Aba 3: Valor de Mercado (Valores)
+    await tester.tap(find.text('Valores'));
+    await tester.pumpAndSettle();
+    expect(find.text('VALOR DE MERCADO • RANKING'), findsOneWidget);
+    expect(find.text('Lamine Yamal'), findsOneWidget);
+
+    // Aba 4: Ligas
+    await tester.tap(find.text('Ligas'));
+    await tester.pumpAndSettle();
+    expect(find.text('CLUBE'), findsOneWidget);
+
+    // Aba 5: Favoritos
+    await tester.tap(find.text('Favoritos'));
+    await tester.pumpAndSettle();
+    expect(find.text('JOGADORES MONITORADOS (VALOR & MERCADO)'), findsOneWidget);
+  });
+
+  testWidgets('Abre detalhes da partida com estatísticas e escalações', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      FutScoreApp(viewModel: createVm(), autoSyncOnStart: false),
+    );
+
+    await tester.tap(find.text('Real Madrid').first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('PRESSÃO DE ATAQUE (SOFASCORE)'), findsOneWidget);
+
+    await tester.tap(find.text('Estatísticas'));
+    await tester.pumpAndSettle();
+    expect(find.text('Posse de bola'), findsOneWidget);
+
+    await tester.tap(find.text('Escalações'));
+    await tester.pumpAndSettle();
+    expect(find.text('Toque nos craques destacados'), findsOneWidget);
+  });
+
+  testWidgets('Abre perfil do jogador com evolução do valor de mercado', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      FutScoreApp(viewModel: createVm(), autoSyncOnStart: false),
+    );
+
+    await tester.tap(find.text('Valores'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Lamine Yamal'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('EVOLUÇÃO DO VALOR DE MERCADO'), findsOneWidget);
+    expect(find.text('ATRIBUTOS SOFASCORE'), findsOneWidget);
+  });
+
+  test('AppViewModel filtra transferências e simula nova negociação', () {
+    final vm = createVm();
+    final initialCount = vm.allTransfers.length;
+
+    vm.setTransferFilter(TransferStatus.rumor);
+    expect(
+      vm.filteredTransfers.every((t) => t.status == TransferStatus.rumor),
+      isTrue,
+    );
+
+    vm.addTransferSimulation(
+      playerId: 'yamal',
+      toClubId: 'mci',
+      feeMillions: 220,
+      status: TransferStatus.rumor,
+      probabilityPercent: 60,
+    );
+
+    expect(vm.allTransfers.length, initialCount + 1);
+    expect(vm.allTransfers.first.playerId, 'yamal');
+  });
+
+  test('FootballApiService sincroniza jogos, tabela e notícias da ESPN API', () async {
+    final mockClient = MockClient((request) async {
+      final path = request.url.path;
+      if (path.endsWith('/scoreboard')) {
+        return http.Response(
+          jsonEncode({
+            'events': [
+              {
+                'id': '999001',
+                'date': DateTime.now().toUtc().toIso8601String(),
+                'status': {
+                  'clock': 3600,
+                  'type': {'state': 'in', 'shortDetail': "60'"},
+                },
+                'competitions': [
+                  {
+                    'venue': {'fullName': 'Anfield'},
+                    'competitors': [
+                      {
+                        'homeAway': 'home',
+                        'score': '2',
+                        'team': {
+                          'id': '364',
+                          'displayName': 'Liverpool API',
+                          'abbreviation': 'LIV',
+                          'color': 'c8102e',
+                        },
+                      },
+                      {
+                        'homeAway': 'away',
+                        'score': '1',
+                        'team': {
+                          'id': '359',
+                          'displayName': 'Arsenal API',
+                          'abbreviation': 'ARS',
+                          'color': 'ef0107',
+                        },
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          }),
+          200,
+        );
+      }
+      if (path.endsWith('/standings')) {
+        return http.Response(
+          jsonEncode({
+            'children': [
+              {
+                'standings': {
+                  'entries': [
+                    {
+                      'team': {
+                        'id': '359',
+                        'displayName': 'Arsenal API',
+                        'abbreviation': 'ARS',
+                        'color': 'ef0107',
+                      },
+                      'stats': [
+                        {'name': 'rank', 'value': 1},
+                        {'name': 'gamesPlayed', 'value': 20},
+                        {'name': 'wins', 'value': 15},
+                        {'name': 'ties', 'value': 3},
+                        {'name': 'losses', 'value': 2},
+                        {'name': 'pointsFor', 'value': 44},
+                        {'name': 'pointsAgainst', 'value': 16},
+                      ],
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+          200,
+        );
+      }
+      if (path.endsWith('/news')) {
+        return http.Response(
+          jsonEncode({
+            'articles': [
+              {
+                'headline': 'Janela europeia movimenta craques brasileiros',
+                'description': 'Clubes da Premier League monitoram atacantes.',
+                'published': '2026-12-30T12:00:00Z',
+              },
+            ],
+          }),
+          200,
+        );
+      }
+      return http.Response('{}', 404);
+    });
+
+    final vm = createVm(apiService: FootballApiService(client: mockClient));
+    await vm.syncFromApi();
+
+    expect(vm.isApiConnected, isTrue);
+    expect(vm.allMatches.any((m) => m.id == 'espn_999001'), isTrue);
+    expect(vm.liveNews.length, 1);
+    expect(vm.liveNews.first.headline, contains('Janela europeia'));
+  });
+}
