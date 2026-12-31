@@ -45,5 +45,6 @@
 8. **Pontos perdidos em tribunal** não são descontados: a tabela calcula vitórias x 3 + empates.
 
 ## Verificação
-- Compilado e executado no DartPad (Flutter 3.50.3, Dart 3.14.3): leitura das notícias, agendador e painel, com notícias reais e 17 de 17 verificações aprovadas. Depois disso, foram feitos dois ajustes pequenos: largura do cartão e negociações que "esfriaram".
-- **Não executado:** `flutter analyze`, `flutter test` e a geração do APK do projeto completo, porque o SDK do Flutter não estava disponível no ambiente. O workflow do GitHub executa os três a cada push na `main`.
+- O workflow do GitHub executou `flutter analyze`, `flutter test` e a geração do APK no pull request #1, sem falhas.
+- O painel do mercado foi executado no DartPad com notícias reais da ESPN.
+- Falta testar em um celular Android.
