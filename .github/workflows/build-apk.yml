@@ -37,10 +37,68 @@ jobs:
           flutter analyze
           flutter test
 
-      - name: Build release Android APK
+      # Pull requests nunca recebem a chave real: usam uma descartável, que
+      # também testa a configuração de assinatura.
+      - name: Create throwaway signing key
+        if: github.event_name == 'pull_request'
         run: |
-          flutter build apk --release
+          keytool -genkeypair -keystore "$RUNNER_TEMP/ci.p12" -storetype PKCS12 \
+            -storepass temporaria -alias ci -keyalg RSA -keysize 2048 \
+            -validity 1 -dname "CN=CI descartavel"
+          {
+            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/ci.p12"
+            echo "ANDROID_KEYSTORE_PASSWORD=temporaria"
+            echo "ANDROID_KEY_ALIAS=ci"
+          } >> "$GITHUB_ENV"
+
+      - name: Load release signing key
+        if: github.event_name != 'pull_request'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64$KEYSTORE_PASSWORD$KEY_ALIAS" ]; then
+            echo "::warning::Chave de assinatura não configurada. APK assinado com chave de teste. Veja docs/ASSINATURA.md."
+            exit 0
+          fi
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ]; then
+            echo "::error::Configuração de assinatura incompleta. São necessários os três Secrets de docs/ASSINATURA.md."
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.p12"
+          # Confere senha e alias antes da compilação, que é demorada.
+          keytool -list -keystore "$RUNNER_TEMP/release.p12" \
+            -storepass:env KEYSTORE_PASSWORD -alias "$KEY_ALIAS" > /dev/null \
+            || { echo "::error::Senha, alias ou arquivo da chave inválidos."; exit 1; }
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
+
+      # O número da execução vira o versionCode, que precisa crescer a cada versão.
+      - name: Build release Android APK
+        env:
+          RELEASE_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          RELEASE_ALIAS: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEY_ALIAS || '' }}
+        run: |
+          if [ -n "$RELEASE_PASSWORD" ]; then
+            export ANDROID_KEYSTORE_PASSWORD="$RELEASE_PASSWORD"
+            export ANDROID_KEY_ALIAS="$RELEASE_ALIAS"
+          fi
+          flutter build apk --release --build-number "$GITHUB_RUN_NUMBER"
           cp build/app/outputs/flutter-apk/app-release.apk xandao-score-release.apk
+
+      - name: Verify APK signature
+        run: |
+          apksigner="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)"
+          certs="$("$apksigner" verify --print-certs xandao-score-release.apk)"
+          echo "$certs"
+          if [ -n "$ANDROID_KEYSTORE_PATH" ] && grep -q "CN=Android Debug" <<< "$certs"; then
+            echo "::error::O APK saiu com a chave de teste, apesar da chave configurada."
+            exit 1
+          fi
+
+      - name: Remove signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.p12" "$RUNNER_TEMP/ci.p12"
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4

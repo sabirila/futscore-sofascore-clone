@@ -1,8 +1,22 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+// Assinatura: variáveis de ambiente (CI) ou android/key.properties (local).
+// Nenhum dos dois vai para o repositório. Veja docs/ASSINATURA.md.
+val keyProperties = Properties().apply {
+    val file = rootProject.file("key.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+
+fun signingValue(env: String, property: String): String? =
+    (System.getenv(env) ?: keyProperties.getProperty(property))?.takeIf { it.isNotBlank() }
+
+val releaseStorePath = signingValue("ANDROID_KEYSTORE_PATH", "storeFile")
 
 android {
     namespace = "com.futscore.sofascore_clone"
@@ -29,11 +43,25 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (releaseStorePath != null) {
+            create("release") {
+                storeFile = rootProject.file(releaseStorePath)
+                storePassword = signingValue("ANDROID_KEYSTORE_PASSWORD", "storePassword")
+                keyAlias = signingValue("ANDROID_KEY_ALIAS", "keyAlias")
+                // Em keystores PKCS12 (padrão atual) as duas senhas são iguais.
+                keyPassword = signingValue("ANDROID_KEY_PASSWORD", "keyPassword") ?: storePassword
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // Sem chave configurada, usa a de debug: serve para testar, mas o
+            // APK não atualiza por cima de outro assinado com chave diferente.
+            signingConfig = signingConfigs.getByName(
+                if (releaseStorePath != null) "release" else "debug",
+            )
         }
     }
 }
